@@ -1,0 +1,2208 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>RBI 3D Double-Gob Feeder &amp; Gob Forming Simulator</title>
+  <style>
+    :root {
+      --cyan: #38bdf8;
+      --cyan-dim: rgba(56, 189, 248, 0.35);
+      --cyan-glow: rgba(56, 189, 248, 0.55);
+      --panel-bg: rgba(7, 15, 26, 0.80);
+      --panel-border: rgba(56, 189, 248, 0.42);
+      --text: #e2e8f0;
+      --muted: #7dd3fc;
+      --amber: #fbbf24;
+      --red: #ef4444;
+      --green: #22c55e;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #03060c;
+      color: var(--text);
+      font-family: "Segoe UI", "Roboto", Tahoma, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* HUD common */
+    .hud-panel {
+      position: fixed;
+      z-index: 10;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.65), inset 0 0 18px rgba(56, 189, 248, 0.06);
+      border-radius: 6px;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .hud-panel.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.97);
+    }
+
+    .panel-tag {
+      position: absolute;
+      top: -1px;
+      left: -1px;
+      padding: 2px 14px 3px 10px;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: rgba(8, 22, 38, 0.95);
+      border: 1px solid var(--panel-border);
+      border-radius: 5px 0 8px 0;
+    }
+
+    .panel-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #f8fafc;
+      text-align: center;
+      margin: 10px 0 6px;
+    }
+
+    /* Top Nav Bar */
+    .top-bar {
+      position: fixed;
+      top: 10px;
+      left: calc(50% - 140px);
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .nav-pill {
+      padding: 5px 14px;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: lowercase;
+      color: #94a3b8;
+      background: rgba(7, 15, 26, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 16px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .nav-pill:hover {
+      color: #e0f2fe;
+      border-color: var(--cyan);
+    }
+
+    .nav-pill.active {
+      color: #e0f2fe;
+      background: rgba(14, 116, 144, 0.42);
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+
+    /* Camera Bar (Top-Left Vertical Stack — never collides with top-bar) */
+    .cam-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 156px;
+    }
+
+    .cam-btn {
+      padding: 5px 10px;
+      font-size: 11px;
+      text-align: left;
+      color: #bae6fd;
+      background: rgba(7, 15, 26, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .cam-btn:hover {
+      background: rgba(14, 116, 144, 0.45);
+      border-color: var(--cyan);
+    }
+
+    /* Right column stack (full height, dedicated right lane) */
+    .right-stack {
+      position: fixed;
+      top: 12px;
+      bottom: 12px;
+      right: 12px;
+      z-index: 15;
+      width: 276px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.35) transparent;
+    }
+
+    .right-stack .hud-panel {
+      position: relative;
+      padding: 8px 12px 10px;
+      flex-shrink: 0;
+    }
+
+    /* Equipment list */
+    .equip-list {
+      display: grid;
+      gap: 3px;
+      margin-top: 4px;
+    }
+
+    .equip-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      cursor: pointer;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    .equip-row:hover {
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .equip-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tri-icon {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.5px solid var(--cyan);
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .tri-icon.full {
+      background: var(--cyan);
+      box-shadow: 0 0 6px var(--cyan-glow);
+    }
+
+    .tri-icon.half::before {
+      content: "";
+      position: absolute;
+      inset: 0 50% 0 0;
+      background: var(--cyan);
+    }
+
+    .tri-icon.off {
+      background: transparent;
+      opacity: 0.45;
+    }
+
+    .state-badge {
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: #7dd3fc;
+      text-transform: uppercase;
+      opacity: 0.85;
+    }
+
+    .chk-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #cbd5e1;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    .chk-row input {
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    /* Gob panel */
+    .gob-grid {
+      display: grid;
+      grid-template-columns: 1fr 90px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .gob-metrics {
+      display: grid;
+      gap: 3px;
+    }
+
+    .gob-metric {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.14);
+      padding-bottom: 2px;
+    }
+
+    .gob-metric .val {
+      font-size: 15px;
+      font-weight: 600;
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gob-metric .unit {
+      font-size: 10px;
+      color: #94a3b8;
+      margin-left: 3px;
+    }
+
+    .gob-metric .lbl {
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    #gobShapeCanvas {
+      width: 90px;
+      height: 138px;
+      background: radial-gradient(ellipse at center, rgba(251, 146, 60, 0.14), rgba(5, 10, 18, 0.85));
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 6px;
+    }
+
+    /* Control panel */
+    .ctrl-body {
+      display: grid;
+      grid-template-columns: 64px 1fr;
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .start-btn {
+      width: 58px;
+      height: 58px;
+      margin: 0 auto;
+      border-radius: 50%;
+      border: 3px solid var(--red);
+      background: radial-gradient(circle at 35% 30%, rgba(239, 68, 68, 0.35), rgba(127, 29, 29, 0.65));
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.45);
+      transition: all 0.18s ease;
+    }
+
+    .start-btn.paused {
+      border-color: var(--green);
+      background: radial-gradient(circle at 35% 30%, rgba(34, 197, 94, 0.35), rgba(20, 83, 45, 0.7));
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.45);
+    }
+
+    .ctrl-right {
+      display: grid;
+      gap: 8px;
+    }
+
+    .ctrl-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: #cbd5e1;
+      text-transform: uppercase;
+    }
+
+    .ctrl-checks {
+      display: flex;
+      gap: 12px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    /* Bottom Dock (stops cleanly before right-stack) */
+    .bottom-dock {
+      position: fixed;
+      left: 12px;
+      right: 300px;
+      bottom: 12px;
+      z-index: 15;
+      min-height: 158px;
+      padding: 14px 14px 10px;
+    }
+
+    .dock-grid {
+      display: grid;
+      grid-template-columns: 114px 114px 1fr 196px 196px;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .dial-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .dial-title {
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: #e2e8f0;
+      text-transform: uppercase;
+    }
+
+    .dial-canvas {
+      width: 108px;
+      height: 100px;
+      cursor: ew-resize;
+    }
+
+    .chart-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .chart-canvas {
+      width: 100%;
+      height: 120px;
+      background: rgba(4, 10, 20, 0.65);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 5px;
+    }
+
+    .sliders-box {
+      display: grid;
+      gap: 8px;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 92px 1fr 48px;
+      gap: 8px;
+      align-items: center;
+      font-size: 11px;
+    }
+
+    .slider-row span.lbl {
+      color: #94a3b8;
+    }
+
+    .slider-row span.val {
+      color: #bae6fd;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    select.hud-select {
+      background: rgba(10, 22, 38, 0.95);
+      color: #e0f2fe;
+      border: 1px solid var(--panel-border);
+      border-radius: 4px;
+      padding: 4px 6px;
+      font-size: 11px;
+      width: 100%;
+    }
+
+    /* Secondary dock layouts for shear & tube */
+    .dock-simple {
+      display: grid;
+      grid-template-columns: 160px 1fr 1fr;
+      gap: 20px;
+      align-items: center;
+    }
+
+    /* Footer watermark */
+    .watermark {
+      position: fixed;
+      left: 14px;
+      bottom: 178px;
+      z-index: 12;
+      font-size: 11px;
+      color: rgba(148, 163, 184, 0.72);
+      pointer-events: none;
+    }
+
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #03060c;
+      color: #bae6fd;
+      gap: 10px;
+      font-size: 14px;
+    }
+
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border: 3px solid rgba(56, 189, 248, 0.2);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 1180px) {
+      .dock-grid {
+        grid-template-columns: 104px 104px 1fr 185px;
+      }
+      .chart-speed-wrap { display: none; }
+    }
+
+    /* Mobile & Tablet Responsive Layout (<= 900px) */
+    @media (max-width: 900px) {
+      .top-bar {
+        top: max(6px, env(safe-area-inset-top));
+        left: 6px;
+        right: 6px;
+        transform: none;
+        overflow-x: auto;
+        justify-content: flex-start;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+      }
+      .top-bar::-webkit-scrollbar { display: none; }
+
+      .nav-pill {
+        flex-shrink: 0;
+        white-space: nowrap;
+        padding: 6px 12px;
+        font-size: 11.5px;
+      }
+
+      .cam-bar {
+        top: calc(max(6px, env(safe-area-inset-top)) + 36px);
+        left: 6px;
+        right: 6px;
+        width: auto;
+        flex-direction: row;
+        overflow-x: auto;
+        gap: 5px;
+        scrollbar-width: none;
+      }
+      .cam-bar::-webkit-scrollbar { display: none; }
+
+      .cam-btn {
+        flex-shrink: 0;
+        white-space: nowrap;
+        text-align: center;
+        padding: 5px 9px;
+        font-size: 10.5px;
+      }
+
+      .right-stack {
+        top: auto;
+        bottom: max(8px, env(safe-area-inset-bottom));
+        left: 8px;
+        right: 8px;
+        width: auto;
+        max-height: 44dvh;
+        gap: 0;
+        pointer-events: none;
+      }
+
+      .right-stack .hud-panel {
+        pointer-events: auto;
+        padding: 12px 12px 10px;
+      }
+
+      .right-stack .hud-panel.hidden,
+      .bottom-dock.hidden {
+        display: none;
+      }
+
+      .bottom-dock {
+        left: 8px;
+        right: 8px;
+        bottom: max(8px, env(safe-area-inset-bottom));
+        min-height: 0;
+        max-height: 44dvh;
+        overflow-y: auto;
+        padding: 16px 12px 10px;
+      }
+
+      .dock-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .dock-grid .chart-box,
+      .dock-grid .sliders-box {
+        grid-column: 1 / -1;
+      }
+
+      .chart-speed-wrap {
+        display: flex !important;
+      }
+
+      .chart-canvas {
+        height: 92px;
+      }
+
+      .dock-simple {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .slider-row {
+        grid-template-columns: 84px 1fr 50px;
+        font-size: 12px;
+      }
+
+      input[type="range"] {
+        height: 26px;
+      }
+
+      select.hud-select {
+        min-height: 34px;
+        font-size: 12.5px;
+      }
+
+      .equip-row, .chk-row {
+        padding: 4px 4px;
+        font-size: 12.5px;
+      }
+
+      .watermark {
+        display: none;
+      }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="loading">
+    <div class="spinner"></div>
+    <div>กำลังสร้างฉาก 3D Feeder &amp; Gob Forming Simulator...</div>
+  </div>
+
+  <div id="viewport"></div>
+
+  <!-- Top-Left Camera Presets -->
+  <div class="cam-bar">
+    <button class="cam-btn" data-cam="cutaway">มุมผ่าครึ่ง (Cutaway)</button>
+    <button class="cam-btn" data-cam="gob">มุมดู Gob &amp; Shear</button>
+    <button class="cam-btn" data-cam="top">มุมบน (Gear &amp; Plunger)</button>
+    <button class="cam-btn" data-cam="iso">มุมมองรวม 3D</button>
+  </div>
+
+  <!-- Top Navigation Pills (APEGG style) -->
+  <div class="top-bar">
+    <button class="nav-pill" data-tab="tube">tube</button>
+    <button class="nav-pill" data-tab="shear">shear</button>
+    <button class="nav-pill active" data-tab="plunger">plunger</button>
+    <button class="nav-pill active" data-toggle="control">control</button>
+    <button class="nav-pill active" data-toggle="gob">gob</button>
+    <button class="nav-pill active" data-toggle="equipment">equipment</button>
+    <button class="nav-pill" id="btnHideHud" title="ซ่อน/แสดงแผงควบคุม">ซ่อนเมนู</button>
+  </div>
+
+  <!-- Right Column Panels -->
+  <div class="right-stack">
+    <!-- Equipment Panel -->
+    <section id="panel-equipment" class="hud-panel">
+      <div class="panel-tag">equipment</div>
+      <div class="panel-title">FEEDER ELEMENTS</div>
+      <div class="equip-list" id="equipTriList"></div>
+      <div style="margin-top:8px; border-top:1px solid rgba(56,189,248,0.18); padding-top:6px; display:grid; gap:3px;">
+        <label class="chk-row"><input type="checkbox" id="chkTubeMech" checked /> Tube mechanism (เฟืองหมุน)</label>
+        <label class="chk-row"><input type="checkbox" id="chkShearMech" checked /> Shear mechanism (ใบมีดตัด)</label>
+        <label class="chk-row"><input type="checkbox" id="chkPlungerMech" checked /> Plunger mechanism (ชุดก้านสูบ)</label>
+      </div>
+    </section>
+
+    <!-- Gob Panel -->
+    <section id="panel-gob" class="hud-panel">
+      <div class="panel-tag">gob</div>
+      <div class="panel-title">GOB &amp; SHAPE</div>
+      <div class="gob-grid">
+        <div class="gob-metrics">
+          <div class="gob-metric"><span class="lbl">Weight</span><span><span class="val" id="mWeight">281</span><span class="unit">g</span></span></div>
+          <div class="gob-metric"><span class="lbl">Length</span><span><span class="val" id="mLength">113.2</span><span class="unit">mm</span></span></div>
+          <div class="gob-metric"><span class="lbl">Diameter</span><span><span class="val" id="mDiam">37.7</span><span class="unit">mm</span></span></div>
+          <div class="gob-metric"><span class="lbl">L/D Ratio</span><span><span class="val" id="mRatio">3.0</span><span class="unit"></span></span></div>
+          <div class="gob-metric"><span class="lbl">Orifice</span><span><span class="val" id="mOrifice">41.3</span><span class="unit">mm</span></span></div>
+          <div class="gob-metric"><span class="lbl">Output (2G)</span><span><span class="val" id="mRate">180</span><span class="unit">g/m</span></span></div>
+        </div>
+        <canvas id="gobShapeCanvas" width="105" height="175"></canvas>
+      </div>
+      <div style="margin-top:6px; border-top:1px solid rgba(56,189,248,0.18); padding-top:5px; display:grid; gap:4px;">
+        <div class="slider-row" style="grid-template-columns: 62px 1fr 42px; gap:6px;">
+          <span class="lbl" title="ช่วงจริง RBI: 55g (1FJ079) – 635g (1FL093)">ปรับ Weight</span>
+          <input id="rngGobWeight" type="range" min="55" max="635" step="1" value="230" />
+          <span class="val" id="valGobWeight">230g</span>
+        </div>
+        <div class="slider-row" style="grid-template-columns: 62px 1fr 42px; gap:6px;">
+          <span class="lbl">ปรับ Length</span>
+          <input id="rngGobLength" type="range" min="45" max="200" step="1" value="108" />
+          <span class="val" id="valGobLength">108</span>
+        </div>
+        <div class="slider-row" style="grid-template-columns: 62px 1fr 42px; gap:6px;">
+          <span class="lbl">ปรับ Diam.</span>
+          <input id="rngGobDiam" type="range" min="24" max="62" step="0.5" value="38" />
+          <span class="val" id="valGobDiam">38.0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Control Panel -->
+    <section id="panel-control" class="hud-panel">
+      <div class="panel-tag">control</div>
+      <div class="ctrl-body">
+        <button id="btnStartStop" class="start-btn">STOP</button>
+        <div class="ctrl-right">
+          <div>
+            <div class="ctrl-label"><span>TIME SCALE</span><span id="lblTimeScale">0.35x</span></div>
+            <input id="rngTimeScale" type="range" min="0.05" max="1" step="0.05" value="0.35" />
+          </div>
+          <div class="ctrl-checks">
+            <label class="chk-row" style="padding:0;"><input type="checkbox" id="chkAddGlass" checked /> Add glass</label>
+            <label class="chk-row" style="padding:0;"><input type="checkbox" id="chkAutoCam" /> Auto cam</label>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="watermark">RBI 3D Double-Gob Feeder Simulator • WebGL / Three.js • ลากเมาส์เพื่อหมุน / สกรอลล์เพื่อซูม</div>
+
+  <!-- Bottom Dock: Plunger / Shear / Tube -->
+  <section id="panel-bottom" class="hud-panel bottom-dock">
+    <div class="panel-tag" id="bottomTag">plunger</div>
+
+    <!-- PLUNGER TAB -->
+    <div id="tab-plunger" class="dock-grid">
+      <div class="dial-box">
+        <div class="dial-title">SPEED</div>
+        <canvas id="speedDial" class="dial-canvas" width="128" height="118"></canvas>
+      </div>
+
+      <div class="dial-box">
+        <div class="dial-title">CAM PHASE</div>
+        <canvas id="camDial" class="dial-canvas" width="128" height="118"></canvas>
+      </div>
+
+      <div class="chart-box">
+        <div class="dial-title" style="text-align:center;">TIME / STROKE CURVE</div>
+        <canvas id="curveChart" class="chart-canvas" width="320" height="120"></canvas>
+      </div>
+
+      <div class="chart-box chart-speed-wrap">
+        <div class="dial-title" style="text-align:center;">CAM PROFILE &amp; SPEED</div>
+        <div style="display:grid; gap:8px; padding:6px 4px;">
+          <div class="slider-row" style="grid-template-columns: 70px 1fr;">
+            <span class="lbl">Cam Type</span>
+            <select id="selCamProfile" class="hud-select">
+              <option value="standard" selected>Cam 5 — Standard</option>
+              <option value="fastup">Cam 557 — Fast Up</option>
+              <option value="heavy">Cam 8 — Heavy Gob</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <span class="lbl">Speed (cpm)</span>
+            <input id="rngSpeed" type="range" min="15" max="150" step="1" value="90" />
+            <span class="val" id="valSpeed">90</span>
+          </div>
+          <div class="slider-row">
+            <span class="lbl">Cam Shift</span>
+            <input id="rngCamShift" type="range" min="-60" max="60" step="1" value="0" />
+            <span class="val" id="valCamShift">0°</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sliders-box">
+        <div class="slider-row">
+          <span class="lbl">Plunger Height</span>
+          <input id="rngPlungerH" type="range" min="0" max="100" step="1" value="48" />
+          <span class="val" id="valPlungerH">48 mm</span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">Stroke</span>
+          <input id="rngStroke" type="range" min="15" max="100" step="1" value="55" />
+          <span class="val" id="valStroke">55 mm</span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">P1 Offset</span>
+          <input id="rngP1Off" type="range" min="-15" max="15" step="0.5" value="0" />
+          <span class="val" id="valP1Off">0.0</span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">P2 Offset</span>
+          <input id="rngP2Off" type="range" min="-15" max="15" step="0.5" value="0" />
+          <span class="val" id="valP2Off">0.0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEAR TAB -->
+    <div id="tab-shear" class="dock-simple" style="display:none;">
+      <div class="dial-box">
+        <div class="dial-title">SHEAR CAM</div>
+        <canvas id="shearDial" width="128" height="118"></canvas>
+      </div>
+      <div class="sliders-box">
+        <div class="slider-row">
+          <span class="lbl">Cut Angle</span>
+          <input id="rngShearAngle" type="range" min="120" max="240" step="1" value="180" />
+          <span class="val" id="valShearAngle">180°</span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">Shear Height</span>
+          <input id="rngShearHeight" type="range" min="10" max="45" step="1" value="24" />
+          <span class="val" id="valShearHeight">24 mm</span>
+        </div>
+      </div>
+      <div style="font-size:12px; color:#94a3b8; line-height:1.55;">
+        <strong style="color:#bae6fd;">จังหวะตัด Shear (Double Gob)</strong><br>
+        ปรับ <b>Cut Angle</b> เพื่อเลื่อนจังหวะปิดใบมีดเทียบกับจังหวะ Plunger ขึ้น-ลง และปรับ <b>Shear Height</b> เพื่อเปลี่ยนระยะห่างใต้ Orifice Ring (มีผลต่อความยาวหาง Gob)
+      </div>
+    </div>
+
+    <!-- TUBE & GLASS TAB -->
+    <div id="tab-tube" class="dock-simple" style="display:none;">
+      <div class="sliders-box">
+        <div class="slider-row">
+          <span class="lbl">Tube Gap</span>
+          <input id="rngTubeGap" type="range" min="5" max="70" step="1" value="32" />
+          <span class="val" id="valTubeGap">32 mm</span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">Tube RPM</span>
+          <input id="rngTubeRpm" type="range" min="0" max="20" step="0.5" value="6" />
+          <span class="val" id="valTubeRpm">6.0 rpm</span>
+        </div>
+      </div>
+      <div class="sliders-box">
+        <div class="slider-row">
+          <span class="lbl">Orifice Ring</span>
+          <select id="selOrifice" class="hud-select">
+            <option value="28.6">1 1/8" (28.6 mm)</option>
+            <option value="31.8">1 1/4" (31.8 mm)</option>
+            <option value="34.9">1 3/8" (34.9 mm)</option>
+            <option value="38.1">1 1/2" (38.1 mm)</option>
+            <option value="41.3" selected>1 5/8" (41.3 mm)</option>
+            <option value="44.5">1 3/4" (44.5 mm)</option>
+            <option value="46.0">46.0 mm</option>
+            <option value="50.8">2" (50.8 mm)</option>
+            <option value="57.2">2 1/4" (57.2 mm)</option>
+            <option value="63.5">2 1/2" (63.5 mm)</option>
+            <option value="66.7">2 5/8" (66.7 mm)</option>
+          </select>
+          <span class="val"></span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">Glass ΔT</span>
+          <input id="rngTemp" type="range" min="-25" max="25" step="1" value="0" />
+          <span class="val" id="valTemp">0 °C</span>
+        </div>
+      </div>
+      <div style="font-size:12px; color:#94a3b8; line-height:1.55;">
+        <strong style="color:#bae6fd;">Revolving Tube &amp; Orifice</strong><br>
+        เพิ่ม <b>Tube Gap</b> หรือขยาย <b>Orifice Ring</b> จะทำให้น้ำหนักและเส้นผ่านศูนย์กลาง Gob เพิ่มขึ้น ส่วน <b>Glass ΔT</b> จะเปลี่ยนสีความร้อนและความหนืดของน้ำแก้ว
+      </div>
+    </div>
+  </section>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    // =========================================================================
+    // 1. STATE & SIMULATION PARAMETERS
+    // =========================================================================
+    const state = {
+      playing: true,
+      timeScale: 0.35,
+      addGlass: true,
+      autoCam: false,
+      speedCpm: 90,
+      camProfile: 'standard',
+      camShiftDeg: 0,
+      plungerHeight: 48,
+      stroke: 55,
+      p1Offset: 0,
+      p2Offset: 0,
+      shearAngleDeg: 180,
+      shearHeight: 24,
+      tubeGap: 32,
+      tubeRpm: 6.0,
+      orificeMm: 41.3,
+      deltaT: 0,
+      simTime: 0,
+      phase: 0, // 0..1
+      // 3-state visibility: 'full' | 'half' | 'off'
+      parts: {
+        spoutBowl: 'half',
+        spoutCover: 'half',
+        orificeRing: 'half',
+        tube: 'half',
+        channel: 'half',
+        plunger: 'full',
+        glassFlow: 'half',
+      },
+      mechs: {
+        tube: true,
+        shear: true,
+        plunger: true,
+      }
+    };
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, RENDERER, BLOOM, ENVIRONMENT
+    // =========================================================================
+    const container = document.getElementById('viewport');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.localClippingEnabled = true;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x04070d);
+    scene.fog = new THREE.FogExp2(0x04070d, 0.032);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.55;
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0.8, 1.8, 11.2);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, -0.3, 0);
+    controls.minDistance = 4.5;
+    controls.maxDistance = 24;
+
+    // Post-processing with UnrealBloomPass for glowing molten glass
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.22, // strength
+      0.38, // radius
+      0.86  // threshold
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xbcd8ff, 0x1a1410, 0.65);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e8, 1.45);
+    keyLight.position.set(6, 10, 8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x5bb8ff, 0.75);
+    rimLight.position.set(-8, 5, -6);
+    scene.add(rimLight);
+
+    const glassLight = new THREE.PointLight(0xff7a12, 1.25, 8.5, 1.8);
+    glassLight.position.set(0, -1.5, 0.8);
+    scene.add(glassLight);
+
+    // Subtle dark industrial floor grid far below
+    const grid = new THREE.GridHelper(32, 32, 0x102438, 0x09131f);
+    grid.position.y = -6.5;
+    scene.add(grid);
+
+    // =========================================================================
+    // 3. PROCEDURAL PBR TEXTURES (Refractory Ceramic & Weathered Steel)
+    // =========================================================================
+    function makeNoiseTexture(baseHex, speckDark, speckLight, streak = false) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = baseHex;
+      g.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 6500; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const r = Math.random() * (streak ? 1.8 : 2.6);
+        g.fillStyle = Math.random() > 0.5 ? speckDark : speckLight;
+        g.globalAlpha = Math.random() * 0.16;
+        if (streak) {
+          g.fillRect(x, y, 20 + Math.random() * 60, r);
+        } else {
+          g.beginPath();
+          g.arc(x, y, r, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      // Subtle heat/soot bands
+      g.globalAlpha = 0.12;
+      for (let i = 0; i < 12; i++) {
+        const grad = g.createRadialGradient(
+          Math.random() * 512, Math.random() * 512, 5,
+          Math.random() * 512, Math.random() * 512, 110
+        );
+        grad.addColorStop(0, '#2c251c');
+        grad.addColorStop(1, 'transparent');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 512, 512);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const ceramicTex = makeNoiseTexture('#cfc6ae', '#5c5342', '#ede7d5', false);
+    const plungerTex = makeNoiseTexture('#b5a290', '#4a3c32', '#dfd2c3', false);
+    const steelTex = makeNoiseTexture('#6e7680', '#1f2429', '#b8c2cc', true);
+
+    // Clipping plane for cutaway (slices front Z > 0 cleanly)
+    const cutPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.02);
+
+    function createCuttableMat(params) {
+      return new THREE.MeshStandardMaterial({
+        ...params,
+        side: THREE.DoubleSide,
+        clippingPlanes: [],
+        clipShadows: true,
+      });
+    }
+
+    const mats = {
+      spoutBowl: createCuttableMat({ map: ceramicTex, roughness: 0.86, metalness: 0.04 }),
+      spoutCover: createCuttableMat({ map: ceramicTex, color: 0xd8d0bc, roughness: 0.82, metalness: 0.05 }),
+      channel: createCuttableMat({ map: ceramicTex, color: 0xc2b89f, roughness: 0.88, metalness: 0.03 }),
+      orificeRing: createCuttableMat({ map: ceramicTex, color: 0xe3dcc8, roughness: 0.78, metalness: 0.05 }),
+      tube: createCuttableMat({ map: ceramicTex, color: 0xded7c5, roughness: 0.75, metalness: 0.06 }),
+      plunger: createCuttableMat({ map: plungerTex, roughness: 0.68, metalness: 0.12 }),
+      plungerTip: createCuttableMat({ color: 0x5c4b3f, roughness: 0.55, metalness: 0.25 }),
+      steel: new THREE.MeshStandardMaterial({ map: steelTex, roughness: 0.36, metalness: 0.86 }),
+      darkSteel: new THREE.MeshStandardMaterial({ map: steelTex, color: 0x3b424c, roughness: 0.42, metalness: 0.88 }),
+      bladeSteel: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.94 }),
+      glass: new THREE.MeshStandardMaterial({
+        color: 0xe87a0e,
+        emissive: 0xc94a00,
+        emissiveIntensity: 0.68,
+        roughness: 0.22,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        clippingPlanes: [],
+      }),
+      gob: new THREE.MeshStandardMaterial({
+        color: 0xf08c14,
+        emissive: 0xd95800,
+        emissiveIntensity: 0.92,
+        roughness: 0.18,
+        metalness: 0.05,
+      })
+    };
+
+    // =========================================================================
+    // 4. BUILD 3D FEEDER ASSEMBLIES
+    // =========================================================================
+    const root = new THREE.Group();
+    scene.add(root);
+
+    // Double-Gob X positions (in Three.js units: 1 unit ≈ 55 mm)
+    const GOB_X = [-0.52, 0.52];
+
+    // --- A. SPOUT BOWL (LatheGeometry curved industrial bowl + burner holes) ---
+    const spoutBowlGroup = new THREE.Group();
+    const bowlProfile = [
+      new THREE.Vector2(1.12, -1.65),
+      new THREE.Vector2(1.22, -1.65),
+      new THREE.Vector2(1.22, -1.25),
+      new THREE.Vector2(1.92, -0.95),
+      new THREE.Vector2(2.15, -0.35),
+      new THREE.Vector2(2.18, 1.35),
+      new THREE.Vector2(2.34, 1.42),
+      new THREE.Vector2(2.34, 1.92),
+      new THREE.Vector2(1.82, 1.92),
+      new THREE.Vector2(1.82, 1.35),
+      new THREE.Vector2(1.78, -0.25),
+      new THREE.Vector2(1.52, -0.82),
+      new THREE.Vector2(1.08, -1.12),
+      new THREE.Vector2(1.08, -1.65),
+    ];
+    const bowlMesh = new THREE.Mesh(new THREE.LatheGeometry(bowlProfile, 64), mats.spoutBowl);
+    bowlMesh.castShadow = true;
+    bowlMesh.receiveShadow = true;
+    spoutBowlGroup.add(bowlMesh);
+
+    // Burner block ports around the upper collar
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.35, 16), mats.darkSteel);
+      hole.position.set(Math.cos(ang) * 2.25, 1.66, Math.sin(ang) * 2.25);
+      hole.rotation.z = Math.PI / 2;
+      hole.rotation.y = -ang;
+      spoutBowlGroup.add(hole);
+    }
+    root.add(spoutBowlGroup);
+
+    // --- B. SPOUT COVER ---
+    const spoutCoverGroup = new THREE.Group();
+    const coverProfile = [
+      new THREE.Vector2(1.18, 1.92),
+      new THREE.Vector2(2.22, 1.92),
+      new THREE.Vector2(2.22, 2.30),
+      new THREE.Vector2(1.92, 2.38),
+      new THREE.Vector2(1.18, 2.38),
+    ];
+    const coverMesh = new THREE.Mesh(new THREE.LatheGeometry(coverProfile, 48), mats.spoutCover);
+    spoutCoverGroup.add(coverMesh);
+    root.add(spoutCoverGroup);
+
+    // --- C. FOREHEARTH CHANNEL (extends to +X right side) ---
+    const channelGroup = new THREE.Group();
+    const chShape = new THREE.Shape();
+    chShape.moveTo(-1.35, -0.85);
+    chShape.lineTo(1.35, -0.85);
+    chShape.lineTo(1.35, 1.55);
+    chShape.lineTo(0.95, 1.55);
+    chShape.lineTo(0.95, -0.45);
+    chShape.lineTo(-0.95, -0.45);
+    chShape.lineTo(-0.95, 1.55);
+    chShape.lineTo(-1.35, 1.55);
+    chShape.closePath();
+
+    const chGeo = new THREE.ExtrudeGeometry(chShape, { depth: 5.5, bevelEnabled: false });
+    chGeo.rotateY(Math.PI / 2);
+    const chMesh = new THREE.Mesh(chGeo, mats.channel);
+    chMesh.position.set(1.55, 0.0, 0);
+    channelGroup.add(chMesh);
+    root.add(channelGroup);
+
+    // --- D. ORIFICE RING (Double Gob bowl with 2 holes + steel retainer ring) ---
+    const orificeGroup = new THREE.Group();
+    orificeGroup.position.y = -1.62;
+
+    // Outer steel flange ring
+    const retainer = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.09, 16, 48), mats.darkSteel);
+    retainer.rotation.x = Math.PI / 2;
+    retainer.position.y = 0.08;
+    orificeGroup.add(retainer);
+
+    // Refractory orifice dish with 2 dynamic holes via ExtrudeGeometry
+    function createOrificeDishGeo(orificeMm) {
+      const holeR = THREE.MathUtils.clamp((orificeMm / 41.3) * 0.34, 0.22, 0.44);
+      const orifShape = new THREE.Shape();
+      orifShape.absarc(0, 0, 1.12, 0, Math.PI * 2, false);
+      const hole1 = new THREE.Path();
+      hole1.absarc(GOB_X[0], 0, holeR, 0, Math.PI * 2, true);
+      const hole2 = new THREE.Path();
+      hole2.absarc(GOB_X[1], 0, holeR, 0, Math.PI * 2, true);
+      orifShape.holes.push(hole1, hole2);
+
+      const geo = new THREE.ExtrudeGeometry(orifShape, {
+        depth: 0.42,
+        bevelEnabled: true,
+        bevelThickness: 0.06,
+        bevelSize: 0.05,
+        bevelSegments: 4,
+        curveSegments: 36,
+      });
+      geo.rotateX(Math.PI / 2);
+      return geo;
+    }
+
+    const orifMesh = new THREE.Mesh(createOrificeDishGeo(state.orificeMm), mats.orificeRing);
+    orifMesh.position.y = 0.14;
+    orificeGroup.add(orifMesh);
+
+    // Twin protruding orifice nozzles under the dish
+    const nozzleRings = GOB_X.map((x) => {
+      const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.24, 28, 1, true), mats.orificeRing);
+      nz.position.set(x, -0.34, 0);
+      orificeGroup.add(nz);
+      return nz;
+    });
+    root.add(orificeGroup);
+
+    // --- E. REVOLVING TUBE & BEVEL GEAR MECHANISM ---
+    const tubeAssembly = new THREE.Group();
+    root.add(tubeAssembly);
+
+    const tubeMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.06, 1.06, 4.4, 48, 1, true),
+      mats.tube
+    );
+    // Give tube wall thickness with inner wall + bottom lip
+    const tubeInner = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.86, 0.86, 4.4, 48, 1, true),
+      mats.tube
+    );
+    const tubeLip = new THREE.Mesh(
+      new THREE.RingGeometry(0.86, 1.06, 48),
+      mats.tube
+    );
+    tubeLip.rotation.x = Math.PI / 2;
+    tubeLip.position.y = -2.2;
+    const tubeGroup = new THREE.Group();
+    tubeGroup.add(tubeMesh, tubeInner, tubeLip);
+    // Add subtle vertical refractory ribs/markers so tube rotation is unmistakably visible
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.05, 4.35, 0.04), mats.tube);
+      rib.position.set(Math.cos(ang) * 1.07, 0, Math.sin(ang) * 1.07);
+      rib.rotation.y = -ang;
+      tubeGroup.add(rib);
+    }
+    tubeGroup.position.y = 1.45;
+    tubeAssembly.add(tubeGroup);
+
+    // Tube Mechanism: Rotating Bevel Ring Gear + Pinion Shaft
+    const tubeMechGroup = new THREE.Group();
+    tubeMechGroup.position.y = 3.55;
+    tubeAssembly.add(tubeMechGroup);
+
+    const ringGearGroup = new THREE.Group();
+    const gearHub = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.12, 0.42, 48, 1, true), mats.darkSteel);
+    const gearRim = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.56, 0.18, 48), mats.darkSteel);
+    gearRim.position.y = 0.16;
+    ringGearGroup.add(gearHub, gearRim);
+
+    // Bevel gear teeth
+    const toothGeo = new THREE.BoxGeometry(0.08, 0.16, 0.36);
+    for (let i = 0; i < 44; i++) {
+      const ang = (i / 44) * Math.PI * 2;
+      const tooth = new THREE.Mesh(toothGeo, mats.steel);
+      tooth.position.set(Math.cos(ang) * 1.42, 0.30, Math.sin(ang) * 1.42);
+      tooth.rotation.y = -ang + Math.PI / 2;
+      tooth.rotation.x = 0.25;
+      ringGearGroup.add(tooth);
+    }
+    // 3 lifting eye bolts on tube collar
+    for (let i = 0; i < 3; i++) {
+      const ang = (i / 3) * Math.PI * 2 + 0.4;
+      const eye = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 10, 20), mats.steel);
+      eye.position.set(Math.cos(ang) * 1.0, 0.38, Math.sin(ang) * 1.0);
+      eye.rotation.y = -ang;
+      ringGearGroup.add(eye);
+    }
+    tubeMechGroup.add(ringGearGroup);
+
+    // Driving Pinion Gear + Shaft (on -X left side)
+    const pinionGroup = new THREE.Group();
+    pinionGroup.position.set(-1.68, 0.52, 0);
+    const pinionCore = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 0.36, 20), mats.steel);
+    pinionCore.rotation.z = Math.PI / 2;
+    pinionGroup.add(pinionCore);
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const pt = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.10), mats.steel);
+      pt.position.set(0, Math.cos(ang) * 0.28, Math.sin(ang) * 0.28);
+      pt.rotation.x = ang;
+      pinionGroup.add(pt);
+    }
+    const driveShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.8, 16), mats.steel);
+    driveShaft.rotation.z = Math.PI / 2;
+    driveShaft.position.x = -1.55;
+    pinionGroup.add(driveShaft);
+    tubeMechGroup.add(pinionGroup);
+
+    // Bracket plate for pinion
+    const pinionBracket = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.05, 0.95), mats.darkSteel);
+    pinionBracket.position.set(-2.02, 0.48, 0);
+    tubeMechGroup.add(pinionBracket);
+
+    // --- F. TWIN PLUNGERS (P1 & P2) + PLUNGER MECHANISM ARM ---
+    const plungerSystem = new THREE.Group();
+    root.add(plungerSystem);
+
+    // Rounded hemispherical-ogive plunger tip geometry (หัวมน)
+    const plungerTipPts = [];
+    const tipSteps = 16;
+    for (let i = 0; i <= tipSteps; i++) {
+      const a = (i / tipSteps) * (Math.PI / 2); // 0 = bottom apex, pi/2 = full shaft radius
+      const r = 0.21 * Math.pow(Math.sin(a), 0.82);
+      const y = -0.36 + 0.36 * (1 - Math.cos(a));
+      plungerTipPts.push(new THREE.Vector2(r, y));
+    }
+    const roundedTipGeo = new THREE.LatheGeometry(plungerTipPts, 32);
+
+    const plungerMeshGroups = GOB_X.map((x) => {
+      const pg = new THREE.Group();
+      pg.position.x = x;
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 4.9, 32), mats.plunger);
+      rod.position.y = 2.45;
+      const tip = new THREE.Mesh(roundedTipGeo, mats.plungerTip);
+      tip.position.y = 0;
+      pg.add(rod, tip);
+      plungerSystem.add(pg);
+      return pg;
+    });
+
+    // Plunger Mechanism (steel clamp blocks + eye bolts + heavy arm)
+    const plungerMechGroup = new THREE.Group();
+    plungerSystem.add(plungerMechGroup);
+
+    const clampBlocks = GOB_X.map((x) => {
+      const cg = new THREE.Group();
+      cg.position.set(x, 4.65, 0);
+      const blk = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.85, 0.54), mats.steel);
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 6), mats.darkSteel);
+      nut.position.y = 0.52;
+      const eye = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.055, 12, 24), mats.steel);
+      eye.position.y = 0.80;
+      cg.add(blk, nut, eye);
+      plungerMechGroup.add(cg);
+      return cg;
+    });
+
+    const plungerArm = new THREE.Group();
+    plungerArm.position.y = 4.45;
+    const armRing = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.14, 14, 36), mats.steel);
+    armRing.rotation.x = Math.PI / 2;
+    const armBeam = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.42, 0.72), mats.steel);
+    armBeam.position.set(2.85, 0.05, 0);
+    const armKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.48, 16), mats.darkSteel);
+    armKnob.position.set(3.2, 0.36, 0);
+    plungerArm.add(armRing, armBeam, armKnob);
+    plungerMechGroup.add(plungerArm);
+
+    // --- G. SHEAR MECHANISM (Opposing Double-Gob V-blades) ---
+    const shearSystem = new THREE.Group();
+    shearSystem.position.y = -2.35;
+    root.add(shearSystem);
+
+    function createShearHalf(sideSign) {
+      const half = new THREE.Group();
+      // Main carriage bar
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.34), mats.steel);
+      bar.position.set(0, 0, sideSign * 0.62);
+      half.add(bar);
+
+      // Articulated drive link extending left (-X)
+      const link = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.22), mats.darkSteel);
+      link.position.set(-1.95, 0.02, sideSign * 0.58);
+      link.rotation.y = sideSign * -0.14;
+      half.add(link);
+
+      // Twin V-notch blades aligned with GOB_X
+      GOB_X.forEach((gx) => {
+        const bShape = new THREE.Shape();
+        bShape.moveTo(-0.34, 0);
+        bShape.lineTo(0.34, 0);
+        bShape.lineTo(0.28, -sideSign * 0.58);
+        bShape.lineTo(0, -sideSign * 0.34);
+        bShape.lineTo(-0.28, -sideSign * 0.58);
+        bShape.closePath();
+
+        const bGeo = new THREE.ExtrudeGeometry(bShape, { depth: 0.04, bevelEnabled: false });
+        bGeo.rotateX(Math.PI / 2);
+        const blade = new THREE.Mesh(bGeo, mats.bladeSteel);
+        blade.position.set(gx, 0.02 + (sideSign > 0 ? 0.025 : -0.025), sideSign * 0.52);
+        half.add(blade);
+      });
+      return half;
+    }
+
+    const shearFront = createShearHalf(1);
+    const shearBack = createShearHalf(-1);
+    shearSystem.add(shearFront, shearBack);
+
+    // --- H. MOLTEN GLASS POOL + LIVE EXTRUDING STREAMS + FALLING GOBS ---
+    const glassPoolGroup = new THREE.Group();
+    root.add(glassPoolGroup);
+
+    // Molten glass inside spout bowl
+    const spoutGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.74, 1.10, 2.25, 48),
+      mats.glass
+    );
+    spoutGlass.position.y = -0.15;
+    glassPoolGroup.add(spoutGlass);
+
+    // Molten glass inside forehearth channel
+    const channelGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(5.5, 1.35, 1.86),
+      mats.glass
+    );
+    channelGlass.position.set(4.2, 0.25, 0);
+    glassPoolGroup.add(channelGlass);
+
+    // Dynamic 3D Gob & Stream meshes: Cylindrical body with flat shear-cut top (ทรงกระบอกหัวตัด)
+    function createGobGeometry(lengthUnits, maxRadiusUnits, taperTop, taperBot) {
+      const pts = [];
+      const halfL = lengthUnits * 0.5;
+      // 1. Rounded bottom nose (ปลายล่างมน)
+      const noseSteps = 10;
+      const noseH = lengthUnits * 0.16;
+      for (let i = 0; i <= noseSteps; i++) {
+        const a = (i / noseSteps) * (Math.PI / 2);
+        const r = maxRadiusUnits * taperBot * Math.sin(a);
+        const y = -halfL + noseH * (1 - Math.cos(a));
+        pts.push(new THREE.Vector2(r, y));
+      }
+      // 2. Cylindrical body (ลำตัวทรงกระบอกตรง เรียวเล็กน้อยตามโปรไฟล์ Cam)
+      const bodySteps = 10;
+      const bodyStart = -halfL + noseH;
+      const bodyEnd = halfL - lengthUnits * 0.04;
+      for (let i = 1; i <= bodySteps; i++) {
+        const u = i / bodySteps;
+        const y = THREE.MathUtils.lerp(bodyStart, bodyEnd, u);
+        const r = maxRadiusUnits * THREE.MathUtils.lerp(taperBot, taperTop, u);
+        pts.push(new THREE.Vector2(r, y));
+      }
+      // 3. Subtle bevel edge + flat shear-cut top (หัวตัดเรียบตรงรอยกรรไกร)
+      const topCutR = maxRadiusUnits * taperTop * 0.88;
+      pts.push(new THREE.Vector2(topCutR, halfL));
+      pts.push(new THREE.Vector2(0, halfL));
+
+      return new THREE.LatheGeometry(pts, 32);
+    }
+
+    const activeStreams = GOB_X.map((x) => {
+      const m = new THREE.Mesh(createGobGeometry(1.2, 0.28, 0.95, 0.95), mats.gob);
+      m.position.set(x, -2.1, 0);
+      root.add(m);
+      return m;
+    });
+
+    const fallingGobs = GOB_X.map((x) => {
+      const m = new THREE.Mesh(createGobGeometry(1.8, 0.31, 0.9, 0.96), mats.gob);
+      m.position.set(x, -4.0, 0);
+      m.visible = false;
+      root.add(m);
+      return m;
+    });
+
+    // =========================================================================
+    // 5. CAM KINEMATICS & GOB SHAPE PHYSICS MODEL
+    // =========================================================================
+    function evalCamDisplacement(phase01) {
+      // Returns 0 (lowest / push down) .. 1 (highest / pull up)
+      const p = ((phase01 + state.camShiftDeg / 360) % 1 + 1) % 1;
+      if (state.camProfile === 'fastup') {
+        // Quick rise, longer dwell at top, smooth push down
+        return 0.5 + 0.5 * Math.sin(p * Math.PI * 2 - 0.4 * Math.sin(p * Math.PI * 2));
+      } else if (state.camProfile === 'heavy') {
+        // Deeper push stroke for heavier gob
+        const s = 0.5 + 0.5 * Math.cos((p - 0.25) * Math.PI * 2);
+        return Math.pow(s, 0.78);
+      }
+      // Standard smooth harmonic cam
+      return 0.5 + 0.5 * Math.sin(p * Math.PI * 2);
+    }
+
+    function computeGobMetrics() {
+      const orif = state.orificeMm;
+      const strokeRatio = state.stroke / 55;
+      const gapRatio = 0.62 + (state.tubeGap / 70) * 0.68;
+      const tempFactor = 1 + state.deltaT * 0.004;
+      const speedFactor = Math.pow(90 / Math.max(20, state.speedCpm), 0.35);
+
+      const diameter = orif * (0.82 + 0.11 * gapRatio) * (1 + state.deltaT * 0.0018);
+      const length = (42 + state.stroke * 0.96 + (state.shearHeight - 10) * 0.55) * speedFactor * (1 - state.deltaT * 0.0015);
+      // Molten glass density ~ 2.32 g/cm^3, cylindrical-gob fill factor ~ 0.86
+      const volCm3 = Math.PI * Math.pow((diameter / 2) / 10, 2) * (length / 10) * 0.86 * (0.78 + 0.35 * (state.tubeGap / 70)) * tempFactor;
+      const weight = THREE.MathUtils.clamp(volCm3 * 2.32, 55, 650);
+      const ratio = length / Math.max(10, diameter);
+
+      return { weight, length, diameter, ratio, orif, strokeRatio };
+    }
+
+    function rebuildGobMeshes() {
+      const m = computeGobMetrics();
+      const lenU = THREE.MathUtils.clamp(m.length / 58, 1.0, 2.8);
+      const radU = THREE.MathUtils.clamp((m.diameter / 2) / 55, 0.18, 0.48);
+      const taperTop = state.camProfile === 'fastup' ? 0.75 : 0.92;
+      const taperBot = state.camProfile === 'heavy' ? 1.04 : 0.94;
+
+      fallingGobs.forEach((mesh) => {
+        mesh.geometry.dispose();
+        mesh.geometry = createGobGeometry(lenU, radU, taperTop, taperBot);
+      });
+
+      // Update 3D orifice dish holes & nozzle visual radius
+      orifMesh.geometry.dispose();
+      orifMesh.geometry = createOrificeDishGeo(state.orificeMm);
+      const orifScale = state.orificeMm / 41.3;
+      nozzleRings.forEach((nz) => nz.scale.set(orifScale, 1, orifScale));
+
+      // Update glass color based on deltaT (-25..+25 C)
+      const tNorm = (state.deltaT + 25) / 50; // 0 = cooler red-orange, 1 = hotter bright yellow
+      const col = new THREE.Color().setHSL(0.055 + tNorm * 0.055, 0.95, 0.42 + tNorm * 0.10);
+      const emi = new THREE.Color().setHSL(0.042 + tNorm * 0.05, 0.95, 0.30 + tNorm * 0.08);
+      mats.glass.color.copy(col);
+      mats.glass.emissive.copy(emi);
+      mats.gob.color.copy(col);
+      mats.gob.emissive.copy(emi);
+      glassLight.color.copy(col);
+
+      // Update HUD numbers & sync Gob sliders
+      document.getElementById('mWeight').textContent = Math.round(m.weight);
+      document.getElementById('mLength').textContent = m.length.toFixed(1);
+      document.getElementById('mDiam').textContent = m.diameter.toFixed(1);
+      document.getElementById('mRatio').textContent = m.ratio.toFixed(1);
+      document.getElementById('mOrifice').textContent = m.orif.toFixed(1);
+      document.getElementById('mRate').textContent = Math.round(state.speedCpm * 2);
+
+      if (!state._draggingGob) {
+        const wClamped = THREE.MathUtils.clamp(Math.round(m.weight), 55, 635);
+        const lClamped = THREE.MathUtils.clamp(Math.round(m.length), 45, 200);
+        const dClamped = THREE.MathUtils.clamp(Math.round(m.diameter * 2) / 2, 24, 62);
+        document.getElementById('rngGobWeight').value = wClamped;
+        document.getElementById('valGobWeight').textContent = `${wClamped}g`;
+        document.getElementById('rngGobLength').value = lClamped;
+        document.getElementById('valGobLength').textContent = `${lClamped}`;
+        document.getElementById('rngGobDiam').value = dClamped;
+        document.getElementById('valGobDiam').textContent = dClamped.toFixed(1);
+      }
+
+      drawGobShapePreview(m, col.getStyle());
+    }
+
+    // =========================================================================
+    // 6. 2D HUD CANVASES (Gob Shape, Speed Dial, Cam Wheel, Time/Stroke Curve)
+    // =========================================================================
+    function drawGobShapePreview(m, cssColor) {
+      const c = document.getElementById('gobShapeCanvas');
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, c.width, c.height);
+
+      const cx = c.width / 2;
+      const h = THREE.MathUtils.clamp(m.length * 1.12, 72, 146);
+      const w = THREE.MathUtils.clamp(m.diameter * 0.72, 16, 36);
+      const topY = (c.height - h) / 2;
+      const botY = topY + h;
+
+      const grad = g.createLinearGradient(cx - w, topY, cx + w, botY);
+      grad.addColorStop(0, '#fff7c2');
+      grad.addColorStop(0.35, cssColor);
+      grad.addColorStop(1, '#d9480f');
+
+      g.save();
+      g.shadowColor = cssColor;
+      g.shadowBlur = 10;
+      g.fillStyle = grad;
+      const topR = w * 0.88;
+      const noseH = h * 0.16;
+      g.beginPath();
+      // Flat shear-cut top (หัวตัด)
+      g.moveTo(cx - topR, topY);
+      g.lineTo(cx + topR, topY);
+      // Slight bevel into cylindrical body
+      g.lineTo(cx + w, topY + h * 0.05);
+      g.lineTo(cx + w * 0.96, botY - noseH);
+      // Rounded bottom nose (ปลายล่างมน)
+      g.quadraticCurveTo(cx + w * 0.88, botY, cx, botY);
+      g.quadraticCurveTo(cx - w * 0.88, botY, cx - w * 0.96, botY - noseH);
+      g.lineTo(cx - w, topY + h * 0.05);
+      g.closePath();
+      g.fill();
+      // Subtle top shear-cut surface highlight
+      g.fillStyle = 'rgba(255, 245, 200, 0.45)';
+      g.beginPath();
+      g.ellipse(cx, topY + 2, topR, 3.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+
+      // Dimension tick lines
+      g.strokeStyle = 'rgba(56,189,248,0.4)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(8, topY); g.lineTo(16, topY);
+      g.moveTo(8, botY); g.lineTo(16, botY);
+      g.moveTo(12, topY); g.lineTo(12, botY);
+      g.stroke();
+    }
+
+    function drawSpeedDial() {
+      const c = document.getElementById('speedDial');
+      const g = c.getContext('2d');
+      const cx = c.width / 2, cy = c.height / 2 + 4, r = 46;
+      g.clearRect(0, 0, c.width, c.height);
+
+      // Outer ring
+      g.beginPath();
+      g.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25);
+      g.strokeStyle = 'rgba(56,189,248,0.22)';
+      g.lineWidth = 8;
+      g.stroke();
+
+      // Active arc
+      const frac = (state.speedCpm - 15) / (150 - 15);
+      const endAng = Math.PI * 0.75 + frac * Math.PI * 1.5;
+      g.beginPath();
+      g.arc(cx, cy, r, Math.PI * 0.75, endAng);
+      g.strokeStyle = '#38bdf8';
+      g.lineWidth = 8;
+      g.stroke();
+
+      // Needle
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(endAng);
+      g.fillStyle = '#e2e8f0';
+      g.beginPath();
+      g.moveTo(r - 14, -2.5);
+      g.lineTo(r + 6, 0);
+      g.lineTo(r - 14, 2.5);
+      g.closePath();
+      g.fill();
+      g.restore();
+
+      // Center readout
+      g.fillStyle = '#f8fafc';
+      g.font = 'bold 20px Segoe UI, sans-serif';
+      g.textAlign = 'center';
+      g.fillText(String(state.speedCpm), cx, cy + 5);
+      g.fillStyle = '#7dd3fc';
+      g.font = '10px Segoe UI, sans-serif';
+      g.fillText('cpm', cx, cy + 20);
+    }
+
+    function drawCamDial(canvasId, deg, labelText) {
+      const c = document.getElementById(canvasId);
+      if (!c) return;
+      const g = c.getContext('2d');
+      const cx = c.width / 2, cy = c.height / 2 + 2, r = 46;
+      g.clearRect(0, 0, c.width, c.height);
+
+      const segs = [
+        { a0: -Math.PI * 0.5, a1: Math.PI * 0.25, col: 'rgba(14,165,233,0.65)' },
+        { a0: Math.PI * 0.25, a1: Math.PI * 0.65, col: 'rgba(239,68,68,0.72)' },
+        { a0: Math.PI * 0.65, a1: Math.PI * 1.15, col: 'rgba(245,158,11,0.72)' },
+        { a0: Math.PI * 1.15, a1: Math.PI * 1.5, col: 'rgba(34,197,94,0.72)' },
+      ];
+      segs.forEach((s) => {
+        g.beginPath();
+        g.arc(cx, cy, r, s.a0, s.a1);
+        g.strokeStyle = s.col;
+        g.lineWidth = 10;
+        g.stroke();
+      });
+
+      // Rotating live marker
+      const rad = ((deg - 90) * Math.PI) / 180;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(rad) * (r - 12), cy + Math.sin(rad) * (r - 12));
+      g.lineTo(cx + Math.cos(rad) * (r + 7), cy + Math.sin(rad) * (r + 7));
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 2.5;
+      g.stroke();
+
+      g.fillStyle = '#f8fafc';
+      g.font = 'bold 16px Segoe UI, sans-serif';
+      g.textAlign = 'center';
+      g.fillText(`${Math.round(deg)}°`, cx, cy + 4);
+      g.fillStyle = '#7dd3fc';
+      g.font = '10px Segoe UI, sans-serif';
+      g.fillText(labelText, cx, cy + 18);
+    }
+
+    function drawTimeStrokeChart() {
+      const c = document.getElementById('curveChart');
+      const g = c.getContext('2d');
+      const w = c.width, h = c.height;
+      g.clearRect(0, 0, w, h);
+
+      // Grid lines
+      g.strokeStyle = 'rgba(56,189,248,0.12)';
+      g.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+      }
+      for (let i = 1; i < 6; i++) {
+        const x = (w / 6) * i;
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+      }
+
+      // Shear cut vertical marker
+      const shearX = (state.shearAngleDeg / 360) * w;
+      g.strokeStyle = 'rgba(239,68,68,0.65)';
+      g.setLineDash([4, 3]);
+      g.beginPath(); g.moveTo(shearX, 0); g.lineTo(shearX, h); g.stroke();
+      g.setLineDash([]);
+
+      // Plunger curve fill
+      const padY = 14;
+      const amp = (state.stroke / 100) * (h - padY * 2);
+      const baseY = h - padY;
+
+      const grad = g.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, '#0ea5e9');
+      grad.addColorStop(0.45, '#22c55e');
+      grad.addColorStop(0.7, '#f59e0b');
+      grad.addColorStop(1, '#ef4444');
+
+      g.beginPath();
+      for (let x = 0; x <= w; x += 2) {
+        const p = x / w;
+        const y = baseY - evalCamDisplacement(p) * amp;
+        if (x === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.strokeStyle = grad;
+      g.lineWidth = 2.5;
+      g.stroke();
+
+      // Live phase cursor dot
+      const curX = state.phase * w;
+      const curY = baseY - evalCamDisplacement(state.phase) * amp;
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.arc(curX, curY, 4.5, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // =========================================================================
+    // 7. VISIBILITY & CUTAWAY LOGIC
+    // =========================================================================
+    const partMap = [
+      { key: 'spoutBowl', label: 'Spout bowl', group: spoutBowlGroup, mat: mats.spoutBowl },
+      { key: 'spoutCover', label: 'Spout cover', group: spoutCoverGroup, mat: mats.spoutCover },
+      { key: 'orificeRing', label: 'Orifice ring', group: orificeGroup, mat: mats.orificeRing },
+      { key: 'tube', label: 'Revolving tube', group: tubeGroup, mat: mats.tube },
+      { key: 'channel', label: 'Channel', group: channelGroup, mat: mats.channel },
+      { key: 'plunger', label: 'Plunger', group: plungerSystem, mat: mats.plunger },
+      { key: 'glassFlow', label: 'Glass flow', group: glassPoolGroup, mat: mats.glass },
+    ];
+
+    function applyPartStates() {
+      partMap.forEach((item) => {
+        const mode = state.parts[item.key];
+        if (item.key === 'plunger') {
+          plungerMeshGroups.forEach((pg) => (pg.visible = mode !== 'off'));
+          item.mat.clippingPlanes = mode === 'half' ? [cutPlane] : [];
+        } else if (item.key === 'glassFlow') {
+          const show = state.addGlass && mode !== 'off';
+          glassPoolGroup.visible = show;
+          item.mat.clippingPlanes = mode === 'half' ? [cutPlane] : [];
+        } else {
+          item.group.visible = mode !== 'off';
+          item.mat.clippingPlanes = mode === 'half' ? [cutPlane] : [];
+        }
+      });
+
+      tubeMechGroup.visible = state.mechs.tube;
+      shearSystem.visible = state.mechs.shear;
+      plungerMechGroup.visible = state.mechs.plunger;
+      renderEquipUI();
+    }
+
+    function renderEquipUI() {
+      const list = document.getElementById('equipTriList');
+      list.innerHTML = '';
+      partMap.forEach((item) => {
+        const mode = state.parts[item.key];
+        const row = document.createElement('div');
+        row.className = 'equip-row';
+        row.innerHTML = `
+          <div class="equip-left">
+            <span class="tri-icon ${mode}"></span>
+            <span>${item.label}</span>
+          </div>
+          <span class="state-badge">${mode === 'full' ? 'Full' : mode === 'half' ? 'Cut' : 'Off'}</span>
+        `;
+        row.addEventListener('click', () => {
+          const next = mode === 'full' ? 'half' : mode === 'half' ? 'off' : 'full';
+          state.parts[item.key] = next;
+          applyPartStates();
+        });
+        list.appendChild(row);
+      });
+    }
+
+    // =========================================================================
+    // 8. CAMERA PRESETS (Smooth Transition)
+    // =========================================================================
+    let camLerp = null;
+    const camPresets = {
+      cutaway: { pos: new THREE.Vector3(0.4, 0.8, 10.2), target: new THREE.Vector3(0, -0.5, 0) },
+      gob:     { pos: new THREE.Vector3(-2.6, -1.8, 6.8), target: new THREE.Vector3(0, -2.5, 0) },
+      top:     { pos: new THREE.Vector3(-4.2, 7.6, 5.2), target: new THREE.Vector3(0, 2.8, 0) },
+      iso:     { pos: new THREE.Vector3(-6.8, 3.6, 9.8), target: new THREE.Vector3(0.4, 0.2, 0) },
+    };
+
+    function moveCameraTo(presetKey) {
+      const p = camPresets[presetKey];
+      if (!p) return;
+      camLerp = { pos: p.pos.clone(), target: p.target.clone(), t: 0 };
+      if (presetKey === 'cutaway') {
+        state.parts.spoutBowl = 'half';
+        state.parts.spoutCover = 'half';
+        state.parts.orificeRing = 'half';
+        state.parts.tube = 'half';
+        state.parts.channel = 'half';
+        state.parts.glassFlow = 'half';
+        applyPartStates();
+      } else if (presetKey === 'iso') {
+        state.parts.spoutBowl = 'full';
+        state.parts.spoutCover = 'full';
+        state.parts.orificeRing = 'full';
+        state.parts.tube = 'full';
+        state.parts.channel = 'full';
+        state.parts.glassFlow = 'full';
+        applyPartStates();
+      }
+    }
+
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => moveCameraTo(btn.dataset.cam));
+    });
+
+    // =========================================================================
+    // 9. WIRE UP UI CONTROLS (Responsive Desktop + Mobile Drawer)
+    // =========================================================================
+    const isMobileViewport = () => window.innerWidth <= 900;
+    let mobileActivePanel = 'gob'; // default compact sheet on mobile
+    let hudHiddenAll = false;
+
+    function applyResponsiveLayout() {
+      const mobile = isMobileViewport();
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      // Wider FOV on narrow portrait phones so the full Feeder fits comfortably
+      camera.fov = mobile && aspect < 0.85 ? 54 : 40;
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+
+      const bottomPanel = document.getElementById('panel-bottom');
+      const rightIds = ['control', 'gob', 'equipment'];
+
+      if (hudHiddenAll) {
+        bottomPanel.classList.add('hidden');
+        rightIds.forEach((id) => document.getElementById(`panel-${id}`).classList.add('hidden'));
+        document.querySelectorAll('.nav-pill[data-tab], .nav-pill[data-toggle]').forEach((b) => b.classList.remove('active'));
+        document.getElementById('btnHideHud').textContent = 'แสดงเมนู';
+        document.getElementById('btnHideHud').classList.add('active');
+        return;
+      }
+
+      document.getElementById('btnHideHud').textContent = 'ซ่อนเมนู';
+      document.getElementById('btnHideHud').classList.remove('active');
+
+      if (mobile) {
+        // Mobile: show only ONE panel at the bottom at a time
+        const isBottomTab = ['plunger', 'shear', 'tube'].includes(mobileActivePanel);
+        bottomPanel.classList.toggle('hidden', !isBottomTab);
+        if (isBottomTab) {
+          document.getElementById('bottomTag').textContent = mobileActivePanel;
+          ['plunger', 'shear', 'tube'].forEach((t) => {
+            document.getElementById(`tab-${t}`).style.display = t === mobileActivePanel ? '' : 'none';
+          });
+        }
+        rightIds.forEach((id) => {
+          document.getElementById(`panel-${id}`).classList.toggle('hidden', mobileActivePanel !== id);
+        });
+        document.querySelectorAll('.nav-pill[data-tab]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.tab === mobileActivePanel);
+        });
+        document.querySelectorAll('.nav-pill[data-toggle]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.toggle === mobileActivePanel);
+        });
+      } else {
+        // Desktop: bottom dock + independent right-column panels
+        bottomPanel.classList.remove('hidden');
+        rightIds.forEach((id) => {
+          const btn = document.querySelector(`.nav-pill[data-toggle="${id}"]`);
+          const panel = document.getElementById(`panel-${id}`);
+          if (btn && !btn.dataset.userToggled) {
+            panel.classList.remove('hidden');
+            btn.classList.add('active');
+          }
+        });
+        const activeTabBtn = document.querySelector('.nav-pill[data-tab].active') || document.querySelector('.nav-pill[data-tab="plunger"]');
+        const tab = activeTabBtn.dataset.tab;
+        document.querySelectorAll('.nav-pill[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+        document.getElementById('bottomTag').textContent = tab;
+        ['plunger', 'shear', 'tube'].forEach((t) => {
+          document.getElementById(`tab-${t}`).style.display = t === tab ? '' : 'none';
+        });
+      }
+    }
+
+    // Top bar tabs (plunger / shear / tube)
+    document.querySelectorAll('.nav-pill[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        hudHiddenAll = false;
+        if (isMobileViewport()) {
+          mobileActivePanel = mobileActivePanel === tab ? null : tab;
+          applyResponsiveLayout();
+          return;
+        }
+        document.getElementById('panel-bottom').classList.remove('hidden');
+        document.querySelectorAll('.nav-pill[data-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+        document.getElementById('bottomTag').textContent = tab;
+        ['plunger', 'shear', 'tube'].forEach((t) => {
+          document.getElementById(`tab-${t}`).style.display = t === tab ? '' : 'none';
+        });
+      });
+    });
+
+    // Top bar visibility toggles (control / gob / equipment)
+    document.querySelectorAll('.nav-pill[data-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.toggle;
+        hudHiddenAll = false;
+        if (isMobileViewport()) {
+          mobileActivePanel = mobileActivePanel === id ? null : id;
+          applyResponsiveLayout();
+          return;
+        }
+        btn.dataset.userToggled = '1';
+        const panel = document.getElementById(`panel-${id}`);
+        const isHidden = panel.classList.toggle('hidden');
+        btn.classList.toggle('active', !isHidden);
+      });
+    });
+
+    // Hide/Show all HUD button
+    document.getElementById('btnHideHud').addEventListener('click', () => {
+      hudHiddenAll = !hudHiddenAll;
+      if (!hudHiddenAll && isMobileViewport() && !mobileActivePanel) {
+        mobileActivePanel = 'gob';
+      }
+      applyResponsiveLayout();
+    });
+
+    // Start/Stop button
+    const btnStartStop = document.getElementById('btnStartStop');
+    btnStartStop.addEventListener('click', () => {
+      state.playing = !state.playing;
+      btnStartStop.textContent = state.playing ? 'STOP' : 'START';
+      btnStartStop.classList.toggle('paused', !state.playing);
+    });
+
+    // Bind sliders & inputs
+    function bindInput(id, onChange) {
+      const el = document.getElementById(id);
+      el.addEventListener('input', () => onChange(el));
+      el.addEventListener('change', () => onChange(el));
+    }
+
+    bindInput('rngTimeScale', (el) => {
+      state.timeScale = Number(el.value);
+      document.getElementById('lblTimeScale').textContent = `${state.timeScale.toFixed(2)}x`;
+    });
+
+    bindInput('chkAddGlass', (el) => {
+      state.addGlass = el.checked;
+      applyPartStates();
+    });
+
+    bindInput('chkAutoCam', (el) => { state.autoCam = el.checked; });
+    bindInput('chkTubeMech', (el) => { state.mechs.tube = el.checked; applyPartStates(); });
+    bindInput('chkShearMech', (el) => { state.mechs.shear = el.checked; applyPartStates(); });
+    bindInput('chkPlungerMech', (el) => { state.mechs.plunger = el.checked; applyPartStates(); });
+
+    bindInput('selCamProfile', (el) => { state.camProfile = el.value; rebuildGobMeshes(); });
+    bindInput('rngSpeed', (el) => {
+      state.speedCpm = Number(el.value);
+      document.getElementById('valSpeed').textContent = state.speedCpm;
+      rebuildGobMeshes();
+    });
+    bindInput('rngCamShift', (el) => {
+      state.camShiftDeg = Number(el.value);
+      document.getElementById('valCamShift').textContent = `${state.camShiftDeg}°`;
+    });
+    bindInput('rngPlungerH', (el) => {
+      state.plungerHeight = Number(el.value);
+      document.getElementById('valPlungerH').textContent = `${state.plungerHeight} mm`;
+    });
+    bindInput('rngStroke', (el) => {
+      state.stroke = Number(el.value);
+      document.getElementById('valStroke').textContent = `${state.stroke} mm`;
+      rebuildGobMeshes();
+    });
+    bindInput('rngP1Off', (el) => {
+      state.p1Offset = Number(el.value);
+      document.getElementById('valP1Off').textContent = state.p1Offset.toFixed(1);
+    });
+    bindInput('rngP2Off', (el) => {
+      state.p2Offset = Number(el.value);
+      document.getElementById('valP2Off').textContent = state.p2Offset.toFixed(1);
+    });
+    bindInput('rngShearAngle', (el) => {
+      state.shearAngleDeg = Number(el.value);
+      document.getElementById('valShearAngle').textContent = `${state.shearAngleDeg}°`;
+    });
+    bindInput('rngShearHeight', (el) => {
+      state.shearHeight = Number(el.value);
+      document.getElementById('valShearHeight').textContent = `${state.shearHeight} mm`;
+      rebuildGobMeshes();
+    });
+    bindInput('rngTubeGap', (el) => {
+      state.tubeGap = Number(el.value);
+      document.getElementById('valTubeGap').textContent = `${state.tubeGap} mm`;
+      rebuildGobMeshes();
+    });
+    bindInput('rngTubeRpm', (el) => {
+      state.tubeRpm = Number(el.value);
+      document.getElementById('valTubeRpm').textContent = `${state.tubeRpm.toFixed(1)} rpm`;
+    });
+    bindInput('selOrifice', (el) => {
+      state.orificeMm = Number(el.value);
+      rebuildGobMeshes();
+    });
+    bindInput('rngTemp', (el) => {
+      state.deltaT = Number(el.value);
+      document.getElementById('valTemp').textContent = `${state.deltaT > 0 ? '+' : ''}${state.deltaT} °C`;
+      rebuildGobMeshes();
+    });
+
+    // Bidirectional Gob-to-Feeder coupling: adjust Gob size -> Feeder moves to match!
+    const orificeOptions = [28.6, 31.8, 34.9, 38.1, 41.3, 44.5, 46.0, 50.8, 57.2, 63.5, 66.7];
+    function nearestOrifice(mm) {
+      return orificeOptions.reduce((best, cur) => Math.abs(cur - mm) < Math.abs(best - mm) ? cur : best, orificeOptions[0]);
+    }
+    function syncFeederInputsFromState() {
+      document.getElementById('rngTubeGap').value = Math.round(state.tubeGap);
+      document.getElementById('valTubeGap').textContent = `${Math.round(state.tubeGap)} mm`;
+      document.getElementById('rngStroke').value = Math.round(state.stroke);
+      document.getElementById('valStroke').textContent = `${Math.round(state.stroke)} mm`;
+      document.getElementById('rngPlungerH').value = Math.round(state.plungerHeight);
+      document.getElementById('valPlungerH').textContent = `${Math.round(state.plungerHeight)} mm`;
+      document.getElementById('rngShearHeight').value = Math.round(state.shearHeight);
+      document.getElementById('valShearHeight').textContent = `${Math.round(state.shearHeight)} mm`;
+      document.getElementById('rngSpeed').value = Math.round(state.speedCpm);
+      document.getElementById('valSpeed').textContent = Math.round(state.speedCpm);
+      document.getElementById('selOrifice').value = String(nearestOrifice(state.orificeMm));
+    }
+
+    bindInput('rngGobWeight', (el) => {
+      state._draggingGob = true;
+      const targetW = Number(el.value);
+      document.getElementById('valGobWeight').textContent = `${targetW}g`;
+      // Map RBI job weight range (55g 1FJ079 .. 635g 1FL093) -> Orifice, Tube Gap, Stroke, Shear & Speed
+      const u = THREE.MathUtils.clamp((targetW - 55) / (635 - 55), 0, 1);
+      const uCurve = Math.pow(u, 0.72);
+      state.orificeMm = nearestOrifice(31.8 + uCurve * (66.7 - 31.8));
+      state.tubeGap = THREE.MathUtils.clamp(5 + uCurve * 65, 5, 70);
+      state.stroke = THREE.MathUtils.clamp(15 + uCurve * 85, 15, 100);
+      state.plungerHeight = THREE.MathUtils.clamp(22 + uCurve * 58, 0, 100);
+      state.shearHeight = THREE.MathUtils.clamp(10 + uCurve * 35, 10, 45);
+      state.speedCpm = Math.round(THREE.MathUtils.clamp(150 - uCurve * 95, 45, 150));
+      syncFeederInputsFromState();
+      rebuildGobMeshes();
+      state._draggingGob = false;
+    });
+
+    bindInput('rngGobLength', (el) => {
+      state._draggingGob = true;
+      const targetL = Number(el.value);
+      document.getElementById('valGobLength').textContent = `${targetL}`;
+      // Map length (45..200 mm) -> Plunger Stroke & Shear Height
+      const u = THREE.MathUtils.clamp((targetL - 45) / (200 - 45), 0, 1);
+      state.stroke = THREE.MathUtils.clamp(15 + u * 85, 15, 100);
+      state.shearHeight = THREE.MathUtils.clamp(10 + u * 35, 10, 45);
+      syncFeederInputsFromState();
+      rebuildGobMeshes();
+      state._draggingGob = false;
+    });
+
+    bindInput('rngGobDiam', (el) => {
+      state._draggingGob = true;
+      const targetD = Number(el.value);
+      document.getElementById('valGobDiam').textContent = targetD.toFixed(1);
+      // Map diameter (24..62 mm) -> Orifice Ring & Tube Gap
+      state.orificeMm = nearestOrifice(targetD / 0.90);
+      const u = THREE.MathUtils.clamp((targetD - 24) / (62 - 24), 0, 1);
+      state.tubeGap = THREE.MathUtils.clamp(5 + u * 65, 5, 70);
+      syncFeederInputsFromState();
+      rebuildGobMeshes();
+      state._draggingGob = false;
+    });
+
+    // =========================================================================
+    // 10. ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(clock.getDelta(), 0.05);
+      const dt = state.playing ? rawDt * state.timeScale : 0;
+      state.simTime += dt;
+
+      // Cycle progress (0..1 per cut)
+      const cycleSec = 60 / Math.max(10, state.speedCpm);
+      state.phase = (state.simTime / cycleSec) % 1;
+      const phaseDeg = state.phase * 360;
+
+      // 1. Revolving Tube height & rotation + Bevel Gear meshing
+      const tubeLift = (state.tubeGap / 70) * 0.78;
+      tubeAssembly.position.y = tubeLift;
+      const tubeRadPerSec = (state.tubeRpm * Math.PI * 2) / 60;
+      if (state.playing && state.tubeRpm > 0) {
+        // Keep tube rotation clearly visible even at low TIME SCALE
+        const tubeDt = rawDt * (0.45 + 0.55 * state.timeScale);
+        tubeGroup.rotation.y += tubeRadPerSec * tubeDt;
+        ringGearGroup.rotation.y = tubeGroup.rotation.y;
+        // Pinion spins faster by gear ratio (44 / 12)
+        pinionGroup.rotation.x = -tubeGroup.rotation.y * (44 / 12);
+      }
+
+      // 2. Plungers vertical motion (Cam + Stroke + Height + P1/P2 offsets)
+      const camVal = evalCamDisplacement(state.phase); // 0..1
+      const baseH = -1.25 + (state.plungerHeight / 100) * 1.15;
+      const strokeU = (state.stroke / 100) * 1.35;
+      const commonY = baseH + camVal * strokeU;
+
+      plungerMeshGroups[0].position.y = commonY + (state.p1Offset / 55);
+      plungerMeshGroups[1].position.y = commonY + (state.p2Offset / 55);
+      clampBlocks[0].position.y = 4.65 + commonY + (state.p1Offset / 55);
+      clampBlocks[1].position.y = 4.65 + commonY + (state.p2Offset / 55);
+      plungerArm.position.y = 4.45 + commonY;
+
+      // 3. Shear Blades height & cutting motion
+      const shearY = -1.92 - (state.shearHeight / 45) * 0.75;
+      shearSystem.position.y = shearY;
+
+      // Shortest angular distance to shear cut angle
+      let angDiff = ((phaseDeg - state.shearAngleDeg + 540) % 360) - 180; // -180..180
+      const cutWindow = 28; // degrees for close & open
+      const shearClose = Math.max(0, 1 - Math.abs(angDiff) / cutWindow);
+      const openDist = 0.42 * (1 - shearClose);
+      shearFront.position.z = openDist;
+      shearBack.position.z = -openDist;
+
+      // 4. Molten Glass Extrusion & Falling Double Gobs
+      const showGlass = state.addGlass && state.parts.glassFlow !== 'off';
+      glassLight.intensity = showGlass ? 1.15 + 0.18 * Math.sin(state.simTime * 6) : 0.15;
+
+      // Time since last cut (0..1 in cycle)
+      const cutPhase = ((phaseDeg - state.shearAngleDeg + 360) % 360) / 360;
+      const metrics = computeGobMetrics();
+      const targetLenU = THREE.MathUtils.clamp(metrics.length / 58, 1.0, 2.8);
+      const targetRadU = THREE.MathUtils.clamp((metrics.diameter / 2) / 55, 0.18, 0.48);
+
+      activeStreams.forEach((stream, idx) => {
+        stream.visible = showGlass;
+        if (!showGlass) return;
+        const offsetBoost = 1 + ((idx === 0 ? state.p1Offset : state.p2Offset) / 80);
+        const grow = Math.min(1, cutPhase * 1.08);
+        const curLen = 0.25 + grow * targetLenU * offsetBoost;
+        stream.scale.set(
+          (targetRadU / 0.28) * (0.85 + 0.22 * grow),
+          curLen / 1.2,
+          (targetRadU / 0.28) * (0.85 + 0.22 * grow)
+        );
+        // Hang right below the orifice ring
+        stream.position.y = -1.85 - curLen * 0.48;
+      });
+
+      fallingGobs.forEach((gob, idx) => {
+        if (!showGlass) { gob.visible = false; return; }
+        // Released right at cutPhase = 0 and falls rapidly under gravity
+        const fallT = cutPhase * cycleSec;
+        const dropDist = 2.6 * fallT + 14.5 * fallT * fallT;
+        if (cutPhase < 0.72 && dropDist < 7.5) {
+          gob.visible = true;
+          const startY = shearY - targetLenU * 0.48;
+          gob.position.y = startY - dropDist;
+          const stretch = 1 + Math.min(0.18, fallT * 0.35);
+          gob.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
+        } else {
+          gob.visible = false;
+        }
+      });
+
+      // 5. Camera smooth preset or Auto-Camera orbit
+      if (camLerp) {
+        camLerp.t = Math.min(1, camLerp.t + rawDt * 3.2);
+        const ease = 1 - Math.pow(1 - camLerp.t, 3);
+        camera.position.lerp(camLerp.pos, ease * 0.25);
+        controls.target.lerp(camLerp.target, ease * 0.25);
+        if (camLerp.t >= 1) camLerp = null;
+      } else if (state.autoCam) {
+        const a = rawDt * 0.32;
+        const offset = camera.position.clone().sub(controls.target);
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+        camera.position.copy(controls.target).add(offset);
+      }
+
+      controls.update();
+
+      // 6. Update 2D HUD gauges
+      drawSpeedDial();
+      drawCamDial('camDial', phaseDeg, state.camProfile);
+      drawCamDial('shearDial', state.shearAngleDeg, 'cut deg');
+      drawTimeStrokeChart();
+
+      composer.render();
+    }
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      applyResponsiveLayout();
+    });
+
+    // Init
+    applyPartStates();
+    rebuildGobMeshes();
+    applyResponsiveLayout();
+    document.getElementById('loading').style.display = 'none';
+    animate();
+  </script>
+</body>
+</html>
