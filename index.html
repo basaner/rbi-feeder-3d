@@ -432,8 +432,8 @@
 
     .slider-row {
       display: grid;
-      grid-template-columns: 92px 1fr 48px;
-      gap: 8px;
+      grid-template-columns: 88px 1fr 68px;
+      gap: 6px;
       align-items: center;
       font-size: 11px;
     }
@@ -465,16 +465,36 @@
     }
 
     input.num-input {
-      width: 58px;
+      width: 56px;
       background: rgba(10, 22, 38, 0.95);
       color: #e0f2fe;
       border: 1px solid var(--panel-border);
       border-radius: 4px;
-      padding: 3px 5px;
-      font-size: 11.5px;
+      padding: 2px 4px;
+      font-size: 11px;
       text-align: right;
       font-variant-numeric: tabular-nums;
       user-select: text;
+    }
+
+    input.num-input:focus {
+      outline: none;
+      border-color: var(--cyan);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+    }
+
+    .num-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 2px;
+    }
+
+    .num-unit {
+      font-size: 9.5px;
+      color: #7dd3fc;
+      opacity: 0.8;
+      white-space: nowrap;
     }
 
     .cut-status-badge {
@@ -755,17 +775,17 @@
         <canvas id="gobShapeCanvas" width="105" height="175"></canvas>
       </div>
       <div style="margin-top:6px; border-top:1px solid rgba(56,189,248,0.18); padding-top:5px; display:grid; gap:4px;">
-        <div class="slider-row" style="grid-template-columns: 62px 1fr 42px; gap:6px;">
+        <div class="slider-row" style="grid-template-columns: 60px 1fr 66px; gap:5px;">
           <span class="lbl" title="ช่วงจริง RBI: 55g (1FJ079) – 635g (1FL093)">ปรับ Weight</span>
           <input id="rngGobWeight" type="range" min="55" max="635" step="1" value="230" />
           <span class="val" id="valGobWeight">230g</span>
         </div>
-        <div class="slider-row" style="grid-template-columns: 62px 1fr 42px; gap:6px;">
+        <div class="slider-row" style="grid-template-columns: 60px 1fr 66px; gap:5px;">
           <span class="lbl">ปรับ Length</span>
           <input id="rngGobLength" type="range" min="45" max="200" step="1" value="108" />
           <span class="val" id="valGobLength">108</span>
         </div>
-        <div class="slider-row" style="grid-template-columns: 62px 1fr 42px; gap:6px;">
+        <div class="slider-row" style="grid-template-columns: 60px 1fr 66px; gap:5px;">
           <span class="lbl">ปรับ Diam.</span>
           <input id="rngGobDiam" type="range" min="24" max="62" step="0.5" value="38" />
           <span class="val" id="valGobDiam">38.0</span>
@@ -2700,6 +2720,103 @@
     rebuildGobMeshes();
     evaluateShearCutStatus();
     applyResponsiveLayout();
+
+    // Auto-upgrade EVERY range slider readout into a direct editable numeric input box
+    function enableDirectNumericInputs() {
+      const unitMap = {
+        rngGobWeight: 'g',
+        rngGobLength: 'mm',
+        rngGobDiam: 'mm',
+        rngTimeScale: 'x',
+        rngSpeed: '',
+        rngPlungerH: 'mm',
+        rngStroke: 'mm',
+        rngP1Off: '',
+        rngP2Off: '',
+        rngShearAngle: '°',
+        rngShearHeight: 'mm',
+        rngTubeGap: 'mm',
+        rngTubeRpm: '',
+        rngGlassLevel: 'mm',
+        rngTemp: '°C',
+      };
+
+      document.querySelectorAll('input[type="range"]').forEach((range) => {
+        const parentRow = range.closest('.slider-row');
+        // Skip sliders that already have an explicit <input type="number"> sibling
+        if (parentRow && parentRow.querySelector('input[type="number"]')) return;
+
+        let valSpan = parentRow ? parentRow.querySelector('span.val') : null;
+        if (!valSpan && range.id === 'rngTimeScale') {
+          valSpan = document.getElementById('lblTimeScale');
+        }
+        if (!valSpan) return;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'num-wrap';
+
+        const num = document.createElement('input');
+        num.type = 'number';
+        num.className = 'num-input';
+        num.min = range.min;
+        num.max = range.max;
+        num.step = range.step || '1';
+        num.value = range.value;
+        num.style.width = (range.id === 'rngGobWeight' || range.id === 'rngGobLength' || range.id === 'rngGobDiam' || range.id === 'rngTimeScale') ? '48px' : '50px';
+
+        wrap.appendChild(num);
+        const u = unitMap[range.id];
+        if (u) {
+          const uSpan = document.createElement('span');
+          uSpan.className = 'num-unit';
+          uSpan.textContent = u;
+          wrap.appendChild(uSpan);
+        }
+
+        // Keep original span hidden so all existing textContent updates continue to work & trigger sync
+        valSpan.style.display = 'none';
+        valSpan.parentNode.insertBefore(wrap, valSpan.nextSibling);
+
+        // Sync range -> number
+        const syncFromRange = () => {
+          if (document.activeElement !== num) {
+            num.value = range.value;
+          }
+        };
+        range.addEventListener('input', syncFromRange);
+        range.addEventListener('change', syncFromRange);
+
+        // Also observe programmatic updates to valSpan (e.g. Gob-to-Feeder sync)
+        new MutationObserver(syncFromRange).observe(valSpan, { childList: true, characterData: true, subtree: true });
+
+        // Sync number -> range (live typing & arrows)
+        const applyFromNum = (commitClamp) => {
+          if (num.value === '' || num.value === '-') return;
+          let v = Number(num.value);
+          if (!Number.isFinite(v)) return;
+          const min = Number(range.min);
+          const max = Number(range.max);
+          if (commitClamp) {
+            v = THREE.MathUtils.clamp(v, min, max);
+            num.value = String(v);
+          } else {
+            v = THREE.MathUtils.clamp(v, min, max);
+          }
+          range.value = String(v);
+          range.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        num.addEventListener('input', () => applyFromNum(false));
+        num.addEventListener('change', () => applyFromNum(true));
+        num.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            applyFromNum(true);
+            num.blur();
+          }
+        });
+      });
+    }
+    enableDirectNumericInputs();
+
     document.getElementById('loading').style.display = 'none';
     animate();
   </script>
