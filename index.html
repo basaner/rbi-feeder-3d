@@ -122,10 +122,10 @@
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
     }
 
-    /* Camera Bar (Top-Left Vertical Stack — never collides with top-bar) */
+    /* Camera Bar (Top-Left Vertical Stack — sits below top-bar so it never collides) */
     .cam-bar {
       position: fixed;
-      top: 12px;
+      top: 48px;
       left: 12px;
       z-index: 20;
       display: flex;
@@ -1645,10 +1645,11 @@
 
     function rebuildGobMeshes() {
       const m = computeGobMetrics();
-      const lenU = THREE.MathUtils.clamp(m.length / 58, 1.0, 2.8);
-      const radU = THREE.MathUtils.clamp((m.diameter / 2) / 55, 0.18, 0.48);
-      const taperTop = state.camProfile === 'fastup' ? 0.75 : 0.92;
-      const taperBot = state.camProfile === 'heavy' ? 1.04 : 0.94;
+      // Unified 1:1 physical scale (1 Three.js unit = 55 mm) so 3D L/D ratio matches HUD exactly
+      const lenU = THREE.MathUtils.clamp(m.length / 55, 0.55, 3.8);
+      const radU = THREE.MathUtils.clamp((m.diameter / 2) / 55, 0.16, 0.56);
+      const taperTop = state.camProfile === 'fastup' ? 0.78 : 0.94;
+      const taperBot = state.camProfile === 'heavy' ? 1.03 : 0.96;
 
       fallingGobs.forEach((mesh) => {
         mesh.geometry.dispose();
@@ -1703,8 +1704,10 @@
       g.clearRect(0, 0, c.width, c.height);
 
       const cx = c.width / 2;
-      const h = THREE.MathUtils.clamp(m.length * 1.12, 72, 146);
-      const w = THREE.MathUtils.clamp(m.diameter * 0.72, 16, 36);
+      // Unified px/mm scale so 2D preview preserves exact L/D ratio of the 3D gob
+      const pxPerMm = Math.min(0.82, 142 / Math.max(40, m.length), 68 / Math.max(20, m.diameter));
+      const h = m.length * pxPerMm;
+      const w = (m.diameter * pxPerMm) * 0.5;
       const topY = (c.height - h) / 2;
       const botY = topY + h;
 
@@ -2384,8 +2387,8 @@
       const cleanCut = (state.shearTensionMm <= 0.6) && (state.shearOverlapMm >= 0.8) && (state.shearOverlapMm <= 6.5);
       const gobCutAngles = [state.shearAngleDeg - 7, state.shearAngleDeg + 7];
       const metrics = computeGobMetrics();
-      const targetLenU = THREE.MathUtils.clamp(metrics.length / 58, 1.0, 2.8);
-      const targetRadU = THREE.MathUtils.clamp((metrics.diameter / 2) / 55, 0.18, 0.48);
+      const targetLenU = THREE.MathUtils.clamp(metrics.length / 55, 0.55, 3.8);
+      const targetRadU = THREE.MathUtils.clamp((metrics.diameter / 2) / 55, 0.16, 0.56);
 
       activeStreams.forEach((stream, idx) => {
         stream.visible = showGlass;
@@ -2393,12 +2396,12 @@
         const offsetBoost = 1 + ((idx === 0 ? state.p1Offset : state.p2Offset) / 80);
         stream.position.x = GOB_X[idx];
         const cutPhase = ((phaseDeg - gobCutAngles[idx] + 360) % 360) / 360;
-        const grow = Math.min(1, cutPhase * 1.08);
-        const curLen = 0.25 + grow * targetLenU * offsetBoost;
+        const grow = Math.min(1, cutPhase * 1.02);
+        const curLen = 0.12 + grow * (targetLenU - 0.12) * offsetBoost;
         stream.scale.set(
-          (targetRadU / 0.28) * (0.85 + 0.22 * grow),
+          (targetRadU / 0.28) * (0.88 + 0.12 * grow),
           curLen / 1.2,
-          (targetRadU / 0.28) * (0.85 + 0.22 * grow)
+          (targetRadU / 0.28) * (0.88 + 0.12 * grow)
         );
         // Hang right below the orifice ring
         stream.position.y = -1.85 - curLen * 0.48;
@@ -2433,7 +2436,7 @@
           gob.visible = true;
           const startY = shearY - targetLenU * 0.48;
           gob.position.y = startY - dropDist;
-          const stretch = 1 + Math.min(0.20, fallT * 0.35);
+          const stretch = 1 + Math.min(0.04, fallT * 0.08);
           gob.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
 
           // If uncut, draw a thin glowing molten glass string connecting shear gap to top of falling gob!
