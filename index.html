@@ -831,11 +831,12 @@
             <input id="rngSpeed" type="range" min="15" max="150" step="1" value="90" />
             <span class="val" id="valSpeed">90</span>
           </div>
-          <div class="slider-row">
-            <span class="lbl">Cam Shift</span>
-            <input id="rngCamShift" type="range" min="-60" max="60" step="1" value="0" />
-            <span class="val" id="valCamShift">0°</span>
+          <div class="slider-row" style="grid-template-columns: 74px 1fr 56px;">
+            <span class="lbl" title="Differential (0–360°): ความสัมพันธ์เฟสระหว่าง Plunger Stroke กับ Shear Cut">Diff. (0–360°)</span>
+            <input id="rngCamShift" type="range" min="0" max="360" step="1" value="0" />
+            <input id="numCamShift" class="num-input" type="number" min="0" max="360" step="1" value="0" />
           </div>
+          <div id="diffShapeLabel" style="font-size:10.5px; color:#7dd3fc; text-align:center; padding-top:2px;">Balanced • ทรงกระบอกสมส่วน</div>
         </div>
       </div>
 
@@ -909,10 +910,11 @@
           <input id="rngTubeGap" type="range" min="5" max="70" step="1" value="32" />
           <span class="val" id="valTubeGap">32 mm</span>
         </div>
-        <div class="slider-row">
+        <div class="slider-row" style="grid-template-columns: 74px 1fr 48px 54px;">
           <span class="lbl">Tube RPM</span>
           <input id="rngTubeRpm" type="range" min="0" max="20" step="0.5" value="6" />
-          <span class="val" id="valTubeRpm">6.0 rpm</span>
+          <span class="val" id="valTubeRpm">6.0</span>
+          <button id="btnTubeDir" class="cam-btn" type="button" style="padding:3px 6px; text-align:center;" title="สลับทิศทางหมุน Tube (ตามเข็ม CW / ทวนเข็ม CCW)">↻ CW</button>
         </div>
         <div class="slider-row">
           <span class="lbl" title="ระดับน้ำแก้วใน Tube (ช่วงจริง RBI: 130–153 mm)">Glass Level</span>
@@ -981,6 +983,7 @@
       shearOverlapMm: 2.5,
       tubeGap: 32,
       tubeRpm: 6.0,
+      tubeDir: -1, // -1 = CW (top view), +1 = CCW
       glassLevelMm: 140,
       orificeMm: 41.3,
       deltaT: 0,
@@ -1693,13 +1696,44 @@
       return { weight, length, diameter, ratio, orif, strokeRatio };
     }
 
+    function computeDifferentialShape() {
+      // Evaluate Plunger position & velocity AT THE EXACT MOMENT of Shear Cut!
+      const cutP = ((state.shearAngleDeg / 360) % 1 + 1) % 1;
+      const yAtCut = evalCamDisplacement(cutP); // 0 = BDC (pushing), 1 = TDC (pulled up)
+      const velAtCut = (evalCamDisplacement(cutP + 0.025) - evalCamDisplacement(cutP - 0.025)) / 0.05;
+      // velNorm in [-1..+1]: >0 means plunger rising (pulling glass up -> tapered top / fat bottom)
+      //                      <0 means plunger pushing down at cut -> fat top / tapered bottom
+      const velNorm = THREE.MathUtils.clamp(velAtCut / 3.1, -1, 1);
+
+      const baseTop = state.camProfile === 'fastup' ? 0.86 : 0.95;
+      const baseBot = state.camProfile === 'heavy' ? 1.02 : 0.96;
+
+      // Morph top & bottom radii noticeably with 0..360 deg Differential
+      const taperTop = THREE.MathUtils.clamp(baseTop - velNorm * 0.30 + (0.5 - yAtCut) * 0.14, 0.56, 1.24);
+      const taperBot = THREE.MathUtils.clamp(baseBot + velNorm * 0.24 + (0.5 - yAtCut) * 0.10, 0.66, 1.24);
+
+      let label = 'Balanced • ทรงกระบอกสมส่วน';
+      if (velNorm > 0.35) {
+        label = 'Fat Bottom • หัวเรียว-ก้นโต (ตัดตอน Plunger ดึงขึ้น)';
+      } else if (velNorm < -0.35) {
+        label = 'Fat Top • หัวโต-ก้นเรียว (ตัดตอน Plunger ดันลง)';
+      } else if (yAtCut < 0.32) {
+        label = 'Heavy Stubby • อ้วนหนา (ตัดใกล้จุดต่ำสุด)';
+      }
+      return { taperTop, taperBot, velNorm, yAtCut, label };
+    }
+
     function rebuildGobMeshes() {
       const m = computeGobMetrics();
       // Unified 1:1 physical scale (1 Three.js unit = 55 mm) so 3D L/D ratio matches HUD exactly
       const lenU = THREE.MathUtils.clamp(m.length / 55, 0.55, 3.8);
       const radU = THREE.MathUtils.clamp((m.diameter / 2) / 55, 0.16, 0.56);
-      const taperTop = state.camProfile === 'fastup' ? 0.78 : 0.94;
-      const taperBot = state.camProfile === 'heavy' ? 1.03 : 0.96;
+      const diff = computeDifferentialShape();
+      const taperTop = diff.taperTop;
+      const taperBot = diff.taperBot;
+
+      const lblEl = document.getElementById('diffShapeLabel');
+      if (lblEl) lblEl.textContent = diff.label;
 
       fallingGobs.forEach((mesh) => {
         mesh.geometry.dispose();
@@ -1742,13 +1776,13 @@
         document.getElementById('valGobDiam').textContent = dClamped.toFixed(1);
       }
 
-      drawGobShapePreview(m, col.getStyle());
+      drawGobShapePreview(m, col.getStyle(), diff);
     }
 
     // =========================================================================
     // 6. 2D HUD CANVASES (Gob Shape, Speed Dial, Cam Wheel, Time/Stroke Curve)
     // =========================================================================
-    function drawGobShapePreview(m, cssColor) {
+    function drawGobShapePreview(m, cssColor, diff = { taperTop: 0.94, taperBot: 0.96 }) {
       const c = document.getElementById('gobShapeCanvas');
       const g = c.getContext('2d');
       g.clearRect(0, 0, c.width, c.height);
@@ -1770,19 +1804,21 @@
       g.shadowColor = cssColor;
       g.shadowBlur = 10;
       g.fillStyle = grad;
-      const topR = w * 0.88;
+      const wTop = w * THREE.MathUtils.clamp(diff.taperTop, 0.55, 1.25);
+      const wBot = w * THREE.MathUtils.clamp(diff.taperBot, 0.65, 1.25);
+      const topR = wTop * 0.88;
       const noseH = h * 0.16;
       g.beginPath();
-      // Flat shear-cut top (หัวตัด)
+      // Flat shear-cut top (หัวตัด) — width reflects Differential (Fat Top vs Tapered Top)
       g.moveTo(cx - topR, topY);
       g.lineTo(cx + topR, topY);
-      // Slight bevel into cylindrical body
-      g.lineTo(cx + w, topY + h * 0.05);
-      g.lineTo(cx + w * 0.96, botY - noseH);
+      // Slight bevel into body tapering from wTop to wBot
+      g.lineTo(cx + wTop, topY + h * 0.05);
+      g.lineTo(cx + wBot, botY - noseH);
       // Rounded bottom nose (ปลายล่างมน)
-      g.quadraticCurveTo(cx + w * 0.88, botY, cx, botY);
-      g.quadraticCurveTo(cx - w * 0.88, botY, cx - w * 0.96, botY - noseH);
-      g.lineTo(cx - w, topY + h * 0.05);
+      g.quadraticCurveTo(cx + wBot * 0.88, botY, cx, botY);
+      g.quadraticCurveTo(cx - wBot * 0.88, botY, cx - wBot, botY - noseH);
+      g.lineTo(cx - wTop, topY + h * 0.05);
       g.closePath();
       g.fill();
       // Subtle top shear-cut surface highlight
@@ -2273,10 +2309,17 @@
       document.getElementById('valSpeed').textContent = state.speedCpm;
       rebuildGobMeshes();
     });
-    bindInput('rngCamShift', (el) => {
-      state.camShiftDeg = Number(el.value);
-      document.getElementById('valCamShift').textContent = `${state.camShiftDeg}°`;
-    });
+    function setDifferential(val) {
+      let deg = Number(val);
+      if (!Number.isFinite(deg)) deg = 0;
+      deg = THREE.MathUtils.clamp(Math.round(deg), 0, 360);
+      state.camShiftDeg = deg;
+      document.getElementById('rngCamShift').value = deg;
+      document.getElementById('numCamShift').value = deg;
+      rebuildGobMeshes();
+    }
+    bindInput('rngCamShift', (el) => setDifferential(el.value));
+    bindInput('numCamShift', (el) => setDifferential(el.value));
     bindInput('rngPlungerH', (el) => {
       state.plungerHeight = Number(el.value);
       document.getElementById('valPlungerH').textContent = `${state.plungerHeight} mm`;
@@ -2297,6 +2340,7 @@
     bindInput('rngShearAngle', (el) => {
       state.shearAngleDeg = Number(el.value);
       document.getElementById('valShearAngle').textContent = `${state.shearAngleDeg}°`;
+      rebuildGobMeshes();
     });
     bindInput('rngShearHeight', (el) => {
       state.shearHeight = Number(el.value);
@@ -2354,7 +2398,11 @@
     });
     bindInput('rngTubeRpm', (el) => {
       state.tubeRpm = Number(el.value);
-      document.getElementById('valTubeRpm').textContent = `${state.tubeRpm.toFixed(1)} rpm`;
+      document.getElementById('valTubeRpm').textContent = state.tubeRpm.toFixed(1);
+    });
+    document.getElementById('btnTubeDir').addEventListener('click', (e) => {
+      state.tubeDir = state.tubeDir === -1 ? 1 : -1;
+      e.currentTarget.textContent = state.tubeDir === -1 ? '↻ CW' : '↺ CCW';
     });
     bindInput('rngGlassLevel', (el) => {
       const newLevel = Number(el.value);
@@ -2488,9 +2536,9 @@
       tubeAssembly.position.y = tubeLift;
       const tubeRadPerSec = (state.tubeRpm * Math.PI * 2) / 60;
       if (state.playing && state.tubeRpm > 0) {
-        // Keep tube rotation clearly visible even at low TIME SCALE
+        // Keep tube rotation clearly visible even at low TIME SCALE; supports CW (-1) / CCW (+1)
         const tubeDt = rawDt * (0.45 + 0.55 * state.timeScale);
-        tubeGroup.rotation.y += tubeRadPerSec * tubeDt;
+        tubeGroup.rotation.y += tubeRadPerSec * tubeDt * state.tubeDir;
         ringGearGroup.rotation.y = tubeGroup.rotation.y;
         // Pinion spins faster by gear ratio (44 / 12)
         pinionGroup.rotation.x = -tubeGroup.rotation.y * (44 / 12);
