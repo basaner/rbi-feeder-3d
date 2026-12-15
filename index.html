@@ -822,6 +822,11 @@
           <input id="rngTubeRpm" type="range" min="0" max="20" step="0.5" value="6" />
           <span class="val" id="valTubeRpm">6.0 rpm</span>
         </div>
+        <div class="slider-row">
+          <span class="lbl" title="ระดับน้ำแก้วใน Tube (ช่วงจริง RBI: 130–153 mm)">Glass Level</span>
+          <input id="rngGlassLevel" type="range" min="120" max="165" step="1" value="140" />
+          <span class="val" id="valGlassLevel">140 mm</span>
+        </div>
       </div>
       <div class="sliders-box">
         <div class="slider-row">
@@ -848,8 +853,8 @@
         </div>
       </div>
       <div style="font-size:12px; color:#94a3b8; line-height:1.55;">
-        <strong style="color:#bae6fd;">Revolving Tube &amp; Orifice</strong><br>
-        เพิ่ม <b>Tube Gap</b> หรือขยาย <b>Orifice Ring</b> จะทำให้น้ำหนักและเส้นผ่านศูนย์กลาง Gob เพิ่มขึ้น ส่วน <b>Glass ΔT</b> จะเปลี่ยนสีความร้อนและความหนืดของน้ำแก้ว
+        <strong style="color:#bae6fd;">Revolving Tube, Glass Level &amp; Orifice</strong><br>
+        ปรับ <b>Glass Level (120–165 mm)</b> เพื่อเปลี่ยนระดับน้ำแก้วใน Channel/Spout ซึ่งจะปรับความสูง-ต่ำของ <b>Tube</b> และ <b>Plunger</b> ตามอัตโนมัติ (ช่วงจริง RBI: 130–153 mm)
       </div>
     </div>
   </section>
@@ -882,6 +887,7 @@
       shearHeight: 24,
       tubeGap: 32,
       tubeRpm: 6.0,
+      glassLevelMm: 140,
       orificeMm: 41.3,
       deltaT: 0,
       simTime: 0,
@@ -1480,13 +1486,14 @@
       const orif = state.orificeMm;
       const strokeRatio = state.stroke / 55;
       const gapRatio = 0.62 + (state.tubeGap / 70) * 0.68;
+      const headFactor = 0.90 + ((state.glassLevelMm - 120) / 45) * 0.22;
       const tempFactor = 1 + state.deltaT * 0.004;
       const speedFactor = Math.pow(90 / Math.max(20, state.speedCpm), 0.35);
 
       const diameter = orif * (0.82 + 0.11 * gapRatio) * (1 + state.deltaT * 0.0018);
       const length = (42 + state.stroke * 0.96 + (state.shearHeight - 10) * 0.55) * speedFactor * (1 - state.deltaT * 0.0015);
       // Molten glass density ~ 2.32 g/cm^3, cylindrical-gob fill factor ~ 0.86
-      const volCm3 = Math.PI * Math.pow((diameter / 2) / 10, 2) * (length / 10) * 0.86 * (0.78 + 0.35 * (state.tubeGap / 70)) * tempFactor;
+      const volCm3 = Math.PI * Math.pow((diameter / 2) / 10, 2) * (length / 10) * 0.86 * (0.78 + 0.35 * (state.tubeGap / 70)) * headFactor * tempFactor;
       const weight = THREE.MathUtils.clamp(volCm3 * 2.32, 55, 650);
       const ratio = length / Math.max(10, diameter);
 
@@ -2025,6 +2032,19 @@
       state.tubeRpm = Number(el.value);
       document.getElementById('valTubeRpm').textContent = `${state.tubeRpm.toFixed(1)} rpm`;
     });
+    bindInput('rngGlassLevel', (el) => {
+      const newLevel = Number(el.value);
+      const deltaMm = newLevel - state.glassLevelMm;
+      state.glassLevelMm = newLevel;
+      document.getElementById('valGlassLevel').textContent = `${state.glassLevelMm} mm`;
+      // Glass level change shifts Tube height & Plunger height accordingly
+      if (deltaMm !== 0) {
+        state.tubeGap = THREE.MathUtils.clamp(state.tubeGap + deltaMm * 0.85, 5, 70);
+        state.plungerHeight = THREE.MathUtils.clamp(state.plungerHeight + deltaMm * 0.95, 0, 100);
+        syncFeederInputsFromState();
+      }
+      rebuildGobMeshes();
+    });
     bindInput('selOrifice', (el) => {
       state.orificeMm = Number(el.value);
       rebuildGobMeshes();
@@ -2051,6 +2071,8 @@
       document.getElementById('valShearHeight').textContent = `${Math.round(state.shearHeight)} mm`;
       document.getElementById('rngSpeed').value = Math.round(state.speedCpm);
       document.getElementById('valSpeed').textContent = Math.round(state.speedCpm);
+      document.getElementById('rngGlassLevel').value = Math.round(state.glassLevelMm);
+      document.getElementById('valGlassLevel').textContent = `${Math.round(state.glassLevelMm)} mm`;
       document.getElementById('selOrifice').value = String(nearestOrifice(state.orificeMm));
     }
 
@@ -2058,10 +2080,11 @@
       state._draggingGob = true;
       const targetW = Number(el.value);
       document.getElementById('valGobWeight').textContent = `${targetW}g`;
-      // Map RBI job weight range (55g 1FJ079 .. 635g 1FL093) -> Orifice, Tube Gap, Stroke, Shear & Speed
+      // Map RBI job weight range (55g 1FJ079 .. 635g 1FL093) -> Orifice, Glass Level, Tube Gap, Stroke, Shear & Speed
       const u = THREE.MathUtils.clamp((targetW - 55) / (635 - 55), 0, 1);
       const uCurve = Math.pow(u, 0.72);
       state.orificeMm = nearestOrifice(31.8 + uCurve * (66.7 - 31.8));
+      state.glassLevelMm = Math.round(130 + uCurve * (153 - 130));
       state.tubeGap = THREE.MathUtils.clamp(5 + uCurve * 65, 5, 70);
       state.stroke = THREE.MathUtils.clamp(15 + uCurve * 85, 15, 100);
       state.plungerHeight = THREE.MathUtils.clamp(22 + uCurve * 58, 0, 100);
@@ -2114,7 +2137,15 @@
       state.phase = (state.simTime / cycleSec) % 1;
       const phaseDeg = state.phase * 360;
 
-      // 1. Revolving Tube height & rotation + Bevel Gear meshing
+      // 1. Molten Glass Level (Spout & Channel surface height) + Revolving Tube height & rotation
+      const levelNorm = THREE.MathUtils.clamp((state.glassLevelMm - 120) / (165 - 120), 0, 1);
+      const spoutH = THREE.MathUtils.lerp(1.45, 2.65, levelNorm);
+      spoutGlass.scale.y = spoutH / 2.25;
+      spoutGlass.position.y = -1.28 + spoutH * 0.5;
+      const chanH = THREE.MathUtils.lerp(0.62, 1.82, levelNorm);
+      channelGlass.scale.y = chanH / 1.35;
+      channelGlass.position.y = -0.43 + chanH * 0.5;
+
       const tubeLift = (state.tubeGap / 70) * 0.78;
       tubeAssembly.position.y = tubeLift;
       const tubeRadPerSec = (state.tubeRpm * Math.PI * 2) / 60;
