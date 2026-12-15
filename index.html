@@ -1523,19 +1523,40 @@
     const shearBack = createScissorShearArm(-1);  // -Z side (Lower blade)
     shearSystem.add(shearFront, shearBack);
 
-    // --- H. MOLTEN GLASS POOL + LIVE EXTRUDING STREAMS + FALLING GOBS ---
+    // --- H. MOLTEN GLASS POOL (Outer Spout + Channel STEADY vs Inner Tube moves with Tube Gap!) ---
     const glassPoolGroup = new THREE.Group();
     root.add(glassPoolGroup);
 
-    // Molten glass inside spout bowl
-    const spoutGlass = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.74, 1.10, 2.25, 48),
+    // 1. Outer Spout Glass (Annular ring OUTSIDE the Tube: stays steady when Tube moves!)
+    const outerGlassPts = [
+      new THREE.Vector2(1.065, -1.125),
+      new THREE.Vector2(1.74, -1.125),
+      new THREE.Vector2(1.74, 1.125),
+      new THREE.Vector2(1.065, 1.125),
+      new THREE.Vector2(1.065, -1.125),
+    ];
+    const outerSpoutGlass = new THREE.Mesh(
+      new THREE.LatheGeometry(outerGlassPts, 48),
       mats.glass
     );
-    spoutGlass.position.y = -0.15;
-    glassPoolGroup.add(spoutGlass);
+    glassPoolGroup.add(outerSpoutGlass);
 
-    // Molten glass inside forehearth channel
+    // 2. Inner Tube Glass (INSIDE the Revolving Tube around the Plungers: rises & falls with Tube Gap!)
+    const innerTubeGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.855, 0.855, 2.25, 40),
+      mats.glass
+    );
+    glassPoolGroup.add(innerTubeGlass);
+
+    // 3. Base molten glass cushion at bottom of spout bowl above the orifice ring
+    const baseSpoutGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.12, 1.06, 0.36, 40),
+      mats.glass
+    );
+    baseSpoutGlass.position.y = -1.24;
+    glassPoolGroup.add(baseSpoutGlass);
+
+    // 4. Molten glass inside forehearth channel (matches outer spout level — stays steady when Tube moves!)
     const channelGlass = new THREE.Mesh(
       new THREE.BoxGeometry(5.5, 1.35, 1.86),
       mats.glass
@@ -2327,14 +2348,28 @@
       state.phase = (state.simTime / cycleSec) % 1;
       const phaseDeg = state.phase * 360;
 
-      // 1. Molten Glass Level (Spout & Channel surface height) + Revolving Tube height & rotation
+      // 1. Molten Glass Level: Outer Spout & Channel stay STEADY (controlled by Glass Level only)
+      //    Inner Tube Glass rises & falls directly with Tube Gap (น้ำแก้วใน Tube ขยับตาม Tube นอก Tube อยู่นิ่ง)
       const levelNorm = THREE.MathUtils.clamp((state.glassLevelMm - 120) / (165 - 120), 0, 1);
-      const spoutH = THREE.MathUtils.lerp(1.45, 2.65, levelNorm);
-      spoutGlass.scale.y = spoutH / 2.25;
-      spoutGlass.position.y = -1.28 + spoutH * 0.5;
-      const chanH = THREE.MathUtils.lerp(0.62, 1.82, levelNorm);
+      const outerTopY = THREE.MathUtils.lerp(0.18, 1.38, levelNorm);
+      const outerBotY = -1.06;
+      const outerH = Math.max(0.3, outerTopY - outerBotY);
+      outerSpoutGlass.scale.y = outerH / 2.25;
+      outerSpoutGlass.position.y = outerBotY + outerH * 0.5;
+
+      const chanBotY = -0.43;
+      const chanH = Math.max(0.3, outerTopY - chanBotY);
       channelGlass.scale.y = chanH / 1.35;
-      channelGlass.position.y = -0.43 + chanH * 0.5;
+      channelGlass.position.y = chanBotY + chanH * 0.5;
+
+      // Inner Tube glass height follows Tube Gap (low gap chokes flow -> lower level inside tube; high gap -> rises near outer level)
+      const tubeGapNorm = THREE.MathUtils.clamp((state.tubeGap - 5) / (70 - 5), 0, 1);
+      const innerHeadDrop = (1 - tubeGapNorm) * 1.15;
+      const innerTopY = Math.max(-0.85, outerTopY - innerHeadDrop);
+      const innerBotY = -1.36;
+      const innerH = Math.max(0.35, innerTopY - innerBotY);
+      innerTubeGlass.scale.y = innerH / 2.25;
+      innerTubeGlass.position.y = innerBotY + innerH * 0.5;
 
       const tubeLift = (state.tubeGap / 70) * 0.78;
       tubeAssembly.position.y = tubeLift;
