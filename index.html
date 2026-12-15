@@ -1589,6 +1589,24 @@
       return m;
     });
 
+    // Thin molten glass thread/tail (สายเส้นเล็ก ๆ ตามช่องว่างกรรไกรเวลาตัดไม่ขาด)
+    const threadPts = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12; // 0 = bottom (attached to gob top), 1 = top (attached to shear/stream)
+      const y = t - 0.5;
+      // Slightly wider at both ends, pinched thin in the middle like real stretching molten glass
+      const r = 0.45 + 0.55 * Math.pow(Math.abs(t - 0.5) * 2, 1.8);
+      threadPts.push(new THREE.Vector2(r, y));
+    }
+    const uncutThreadGeo = new THREE.LatheGeometry(threadPts, 16);
+    const uncutStrings = GOB_X.map((x) => {
+      const m = new THREE.Mesh(uncutThreadGeo, mats.gob);
+      m.position.set(x, -2.5, 0);
+      m.visible = false;
+      root.add(m);
+      return m;
+    });
+
     // =========================================================================
     // 5. CAM KINEMATICS & GOB SHAPE PHYSICS MODEL
     // =========================================================================
@@ -2373,21 +2391,6 @@
         stream.visible = showGlass;
         if (!showGlass) return;
         const offsetBoost = 1 + ((idx === 0 ? state.p1Offset : state.p2Offset) / 80);
-
-        if (!cleanCut) {
-          // ตัดไม่ขาด! น้ำแก้วยืดยาวลงมาเป็นเส้นต่อเนื่องและแกว่งตอนใบมีดพาดผ่าน
-          const uncutLen = targetLenU * 2.35 * offsetBoost;
-          const smearWobble = shearClose * (idx === 0 ? 0.10 : -0.10);
-          stream.position.x = GOB_X[idx] + smearWobble;
-          stream.scale.set(
-            (targetRadU / 0.28) * 0.72,
-            uncutLen / 1.2,
-            (targetRadU / 0.28) * 0.72
-          );
-          stream.position.y = -1.85 - uncutLen * 0.48;
-          return;
-        }
-
         stream.position.x = GOB_X[idx];
         const cutPhase = ((phaseDeg - gobCutAngles[idx] + 360) % 360) / 360;
         const grow = Math.min(1, cutPhase * 1.08);
@@ -2401,20 +2404,63 @@
         stream.position.y = -1.85 - curLen * 0.48;
       });
 
+      // Compute thin thread thickness proportional to shear blade gap / overlap error
+      let gapSeverity = 0;
+      if (!cleanCut) {
+        if (state.shearTensionMm > 0.6) {
+          gapSeverity = THREE.MathUtils.clamp((state.shearTensionMm - 0.6) / 3.4, 0.12, 1.0);
+        } else if (state.shearOverlapMm < 0.8) {
+          gapSeverity = THREE.MathUtils.clamp((0.8 - state.shearOverlapMm) / 4.8, 0.15, 1.0);
+        } else {
+          gapSeverity = THREE.MathUtils.clamp((state.shearOverlapMm - 6.5) / 3.5, 0.15, 1.0);
+        }
+      }
+
       fallingGobs.forEach((gob, idx) => {
-        if (!showGlass || !cleanCut) { gob.visible = false; return; }
+        const thread = uncutStrings[idx];
+        if (!showGlass) {
+          gob.visible = false;
+          thread.visible = false;
+          return;
+        }
         const cutPhase = ((phaseDeg - gobCutAngles[idx] + 360) % 360) / 360;
         // Released right at cutPhase = 0 (Rear gob cuts & drops slightly ahead of Front gob!)
         const fallT = cutPhase * cycleSec;
-        const dropDist = 2.6 * fallT + 14.5 * fallT * fallT;
+        // When uncut, the trailing glass string slightly slows initial drop
+        const dragFactor = cleanCut ? 1.0 : 0.82;
+        const dropDist = (2.6 * fallT + 14.5 * fallT * fallT) * dragFactor;
         if (cutPhase < 0.72 && dropDist < 7.5) {
           gob.visible = true;
           const startY = shearY - targetLenU * 0.48;
           gob.position.y = startY - dropDist;
-          const stretch = 1 + Math.min(0.18, fallT * 0.35);
+          const stretch = 1 + Math.min(0.20, fallT * 0.35);
           gob.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
+
+          // If uncut, draw a thin glowing molten glass string connecting shear gap to top of falling gob!
+          if (!cleanCut) {
+            const topAttachY = shearY + 0.04;
+            const gobTopY = gob.position.y + (targetLenU * stretch) * 0.46;
+            const threadLen = topAttachY - gobTopY;
+            if (threadLen > 0.05 && dropDist < 6.2) {
+              thread.visible = true;
+              // Thin glass strand: radius scales with blade gap, thins out as gob falls farther
+              const thinByStretch = Math.max(0.35, 1 - dropDist / 7.2);
+              const threadRadius = THREE.MathUtils.lerp(0.022, 0.095, gapSeverity) * thinByStretch;
+              thread.position.set(
+                GOB_X[idx] + Math.sin(state.simTime * 14 + idx) * 0.012,
+                (topAttachY + gobTopY) * 0.5,
+                0
+              );
+              thread.scale.set(threadRadius, threadLen, threadRadius);
+            } else {
+              thread.visible = false;
+            }
+          } else {
+            thread.visible = false;
+          }
         } else {
           gob.visible = false;
+          thread.visible = false;
         }
       });
 
