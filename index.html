@@ -1324,45 +1324,72 @@
     plungerArm.add(armRing, armBeam, armKnob);
     plungerMechGroup.add(plungerArm);
 
-    // --- G. SHEAR MECHANISM (Opposing Double-Gob V-blades) ---
+    // --- G. SHEAR MECHANISM (Angular Pivoting Scissor-Type Double-Gob Shears) ---
+    // ด้ามกรรไกรติดกันที่จุดหมุน Pivot ด้านซ้าย (-X) แล้วอ้าถ่างออก-หุบตัด (ลูกหลังใกล้จุดหมุนตัดถึงก่อน)
     const shearSystem = new THREE.Group();
     shearSystem.position.y = -2.35;
     root.add(shearSystem);
 
-    function createShearHalf(sideSign) {
-      const half = new THREE.Group();
-      // Main carriage bar
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.34), mats.steel);
-      bar.position.set(0, 0, sideSign * 0.62);
-      half.add(bar);
+    const SHEAR_PIVOT_X = -2.35;
 
-      // Articulated drive link extending left (-X)
-      const link = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.22), mats.darkSteel);
-      link.position.set(-1.95, 0.02, sideSign * 0.58);
-      link.rotation.y = sideSign * -0.14;
-      half.add(link);
+    // Shared pivot post & bearing collar on the left (-X)
+    const pivotHousing = new THREE.Group();
+    pivotHousing.position.set(SHEAR_PIVOT_X, 0, 0);
+    const pivotShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.72, 24), mats.darkSteel);
+    const pivotCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.28, 24), mats.steel);
+    const pivotCap = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.08, 6), mats.bladeSteel);
+    pivotCap.position.y = 0.38;
+    pivotHousing.add(pivotShaft, pivotCollar, pivotCap);
+    shearSystem.add(pivotHousing);
 
-      // Twin V-notch blades aligned with GOB_X
+    function createScissorShearArm(sideSign) {
+      // Pivot origin is at (0, 0, 0) in local space -> placed at (SHEAR_PIVOT_X, 0, 0)
+      const arm = new THREE.Group();
+      arm.position.set(SHEAR_PIVOT_X, sideSign > 0 ? 0.025 : -0.025, 0);
+
+      // Pivot knuckle hub around shared pin
+      const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 20), mats.steel);
+      arm.add(knuckle);
+
+      // Main scissor beam extending from pivot (x=0) past Front Gob (x = 3.45)
+      const armLen = 3.55;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.13, 0.20), mats.steel);
+      beam.position.set(armLen * 0.5, 0, sideSign * 0.28);
+      arm.add(beam);
+
+      // Diagonal gusset / linkage strap near pivot
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.11, 0.14), mats.darkSteel);
+      strap.position.set(0.45, 0, sideSign * 0.14);
+      strap.rotation.y = sideSign * -0.26;
+      arm.add(strap);
+
+      // Twin V-notch blades aligned with Rear Gob (idx 0) and Front Gob (idx 1)
       GOB_X.forEach((gx) => {
+        const localX = gx - SHEAR_PIVOT_X; // Rear: 1.83, Front: 2.87
+        const holder = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.24), mats.darkSteel);
+        holder.position.set(localX, 0.01, sideSign * 0.32);
+        arm.add(holder);
+
+        // V-notch blade pointing inward toward Z = 0
         const bShape = new THREE.Shape();
         bShape.moveTo(-0.34, 0);
         bShape.lineTo(0.34, 0);
-        bShape.lineTo(0.28, -sideSign * 0.58);
-        bShape.lineTo(0, -sideSign * 0.34);
-        bShape.lineTo(-0.28, -sideSign * 0.58);
+        bShape.lineTo(0.27, -sideSign * 0.44);
+        bShape.lineTo(0, -sideSign * 0.25);
+        bShape.lineTo(-0.27, -sideSign * 0.44);
         bShape.closePath();
 
-        const bGeo = new THREE.ExtrudeGeometry(bShape, { depth: 0.04, bevelEnabled: false });
+        const bGeo = new THREE.ExtrudeGeometry(bShape, { depth: 0.038, bevelEnabled: false });
         bGeo.rotateX(Math.PI / 2);
         const blade = new THREE.Mesh(bGeo, mats.bladeSteel);
-        blade.position.set(gx, 0.02 + (sideSign > 0 ? 0.025 : -0.025), sideSign * 0.52);
-        half.add(blade);
+        blade.position.set(localX, 0.018, sideSign * 0.28);
+        arm.add(blade);
       });
-      return half;
+      return arm;
     }
 
-    const shearFront = createShearHalf(1);
-    const shearBack = createShearHalf(-1);
+    const shearFront = createScissorShearArm(1);  // +Z side arm
+    const shearBack = createScissorShearArm(-1);  // -Z side arm
     shearSystem.add(shearFront, shearBack);
 
     // --- H. MOLTEN GLASS POOL + LIVE EXTRUDING STREAMS + FALLING GOBS ---
@@ -2112,24 +2139,25 @@
       clampBlocks[1].position.y = 4.65 + commonY + (state.p2Offset / 55);
       plungerArm.position.y = 4.45 + commonY;
 
-      // 3. Shear Blades height & cutting motion
+      // 3. Angular Scissor-Type Shear Blades height & pivoting cut motion
       const shearY = -1.92 - (state.shearHeight / 45) * 0.75;
       shearSystem.position.y = shearY;
 
       // Shortest angular distance to shear cut angle
       let angDiff = ((phaseDeg - state.shearAngleDeg + 540) % 360) - 180; // -180..180
-      const cutWindow = 28; // degrees for close & open
+      const cutWindow = 34; // degrees for scissor swing close & open
       const shearClose = Math.max(0, 1 - Math.abs(angDiff) / cutWindow);
-      const openDist = 0.42 * (1 - shearClose);
-      shearFront.position.z = openDist;
-      shearBack.position.z = -openDist;
+      // Smooth scissor open angle (0.26 rad open -> -0.035 rad slight blade overlap at cut)
+      const openAngle = THREE.MathUtils.lerp(0.26, -0.035, Math.pow(shearClose, 1.35));
+      shearFront.rotation.y = -openAngle; // swings toward +Z when open
+      shearBack.rotation.y = openAngle;   // swings toward -Z when open
 
       // 4. Molten Glass Extrusion & Falling Double Gobs
+      // ลูกหลัง (idx 0, ใกล้จุดหมุนกรรไกร) ตัดถึงก่อนลูกหน้า (idx 1) เล็กน้อยตามเรขาคณิตกรรไกรอ้าถ่าง
       const showGlass = state.addGlass && state.parts.glassFlow !== 'off';
       glassLight.intensity = showGlass ? 1.15 + 0.18 * Math.sin(state.simTime * 6) : 0.15;
 
-      // Time since last cut (0..1 in cycle)
-      const cutPhase = ((phaseDeg - state.shearAngleDeg + 360) % 360) / 360;
+      const gobCutAngles = [state.shearAngleDeg - 7, state.shearAngleDeg + 7];
       const metrics = computeGobMetrics();
       const targetLenU = THREE.MathUtils.clamp(metrics.length / 58, 1.0, 2.8);
       const targetRadU = THREE.MathUtils.clamp((metrics.diameter / 2) / 55, 0.18, 0.48);
@@ -2137,6 +2165,7 @@
       activeStreams.forEach((stream, idx) => {
         stream.visible = showGlass;
         if (!showGlass) return;
+        const cutPhase = ((phaseDeg - gobCutAngles[idx] + 360) % 360) / 360;
         const offsetBoost = 1 + ((idx === 0 ? state.p1Offset : state.p2Offset) / 80);
         const grow = Math.min(1, cutPhase * 1.08);
         const curLen = 0.25 + grow * targetLenU * offsetBoost;
@@ -2151,7 +2180,8 @@
 
       fallingGobs.forEach((gob, idx) => {
         if (!showGlass) { gob.visible = false; return; }
-        // Released right at cutPhase = 0 and falls rapidly under gravity
+        const cutPhase = ((phaseDeg - gobCutAngles[idx] + 360) % 360) / 360;
+        // Released right at cutPhase = 0 (Rear gob cuts & drops slightly ahead of Front gob!)
         const fallT = cutPhase * cycleSec;
         const dropDist = 2.6 * fallT + 14.5 * fallT * fallT;
         if (cutPhase < 0.72 && dropDist < 7.5) {
