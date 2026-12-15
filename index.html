@@ -440,6 +440,54 @@
       width: 100%;
     }
 
+    input.num-input {
+      width: 58px;
+      background: rgba(10, 22, 38, 0.95);
+      color: #e0f2fe;
+      border: 1px solid var(--panel-border);
+      border-radius: 4px;
+      padding: 3px 5px;
+      font-size: 11.5px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      user-select: text;
+    }
+
+    .cut-status-badge {
+      padding: 6px 10px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid rgba(34, 197, 94, 0.5);
+      background: rgba(20, 83, 45, 0.45);
+      color: #bbf7d0;
+    }
+
+    .cut-status-badge.fail {
+      border-color: rgba(239, 68, 68, 0.8);
+      background: rgba(127, 29, 29, 0.72);
+      color: #fecaca;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.4);
+    }
+
+    #cutFailBanner {
+      position: fixed;
+      top: 52px;
+      left: calc(50% - 140px);
+      transform: translateX(-50%);
+      z-index: 25;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fecaca;
+      background: rgba(127, 29, 29, 0.88);
+      border: 1px solid rgba(239, 68, 68, 0.85);
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.45);
+      display: none;
+      pointer-events: none;
+    }
+
     /* Secondary dock layouts for shear & tube */
     .dock-simple {
       display: grid;
@@ -627,6 +675,7 @@
   </div>
 
   <div id="viewport"></div>
+  <div id="cutFailBanner">⚠ ตัดไม่ขาด!</div>
 
   <!-- Top-Left Camera Presets -->
   <div class="cam-bar">
@@ -802,10 +851,24 @@
           <input id="rngShearHeight" type="range" min="10" max="45" step="1" value="24" />
           <span class="val" id="valShearHeight">24 mm</span>
         </div>
+        <div class="slider-row" style="grid-template-columns: 92px 1fr 62px;">
+          <span class="lbl" title="ระยะห่างแนวตั้งระหว่างใบมีดบน-ล่าง (เหมาะสม ≤ 0.6 mm)">Tension (mm)</span>
+          <input id="rngTension" type="range" min="0" max="4" step="0.1" value="0.1" />
+          <input id="numTension" class="num-input" type="number" min="0" max="4" step="0.1" value="0.1" />
+        </div>
+        <div class="slider-row" style="grid-template-columns: 92px 1fr 62px;">
+          <span class="lbl" title="ตำแหน่งเข้าตัด/ระยะซ้อนใบมีด (เหมาะสม 0.8 – 6.5 mm)">Overlap (mm)</span>
+          <input id="rngOverlap" type="range" min="-4" max="10" step="0.5" value="2.5" />
+          <input id="numOverlap" class="num-input" type="number" min="-4" max="10" step="0.5" value="2.5" />
+        </div>
       </div>
-      <div style="font-size:12px; color:#94a3b8; line-height:1.55;">
-        <strong style="color:#bae6fd;">จังหวะตัด Shear (Double Gob)</strong><br>
-        ปรับ <b>Cut Angle</b> เพื่อเลื่อนจังหวะปิดใบมีดเทียบกับจังหวะ Plunger ขึ้น-ลง และปรับ <b>Shear Height</b> เพื่อเปลี่ยนระยะห่างใต้ Orifice Ring (มีผลต่อความยาวหาง Gob)
+      <div style="display:grid; gap:6px; font-size:11.5px; color:#94a3b8; line-height:1.45;">
+        <div id="shearCutStatus" class="cut-status-badge">✓ ตัดขาดสมบูรณ์ (Clean Cut)</div>
+        <div>
+          <strong style="color:#bae6fd;">Putsch 1775/1F Double-Gob Shear</strong><br>
+          • <b>Tension &gt; 0.6 mm</b> → ใบมีดห่างกัน ตัดไม่ขาด<br>
+          • <b>Overlap &lt; 0.8</b> หรือ <b>&gt; 6.5 mm</b> → ตำแหน่งตัดพลาด ตัดไม่ขาด
+        </div>
       </div>
     </div>
 
@@ -885,6 +948,8 @@
       p2Offset: 0,
       shearAngleDeg: 180,
       shearHeight: 24,
+      shearTensionMm: 0.1,
+      shearOverlapMm: 2.5,
       tubeGap: 32,
       tubeRpm: 6.0,
       glassLevelMm: 140,
@@ -1330,8 +1395,8 @@
     plungerArm.add(armRing, armBeam, armKnob);
     plungerMechGroup.add(plungerArm);
 
-    // --- G. SHEAR MECHANISM (Angular Pivoting Scissor-Type Double-Gob Shears) ---
-    // ด้ามกรรไกรติดกันที่จุดหมุน Pivot ด้านซ้าย (-X) แล้วอ้าถ่างออก-หุบตัด (ลูกหลังใกล้จุดหมุนตัดถึงก่อน)
+    // --- G. SHEAR MECHANISM (Putsch 1775/1F Realistic Angular Double-Gob Shears) ---
+    // ด้ามกรรไกรเหล็กหล่อมีร่อง U-slot + น็อตยึดหัวเหลี่ยม + ใบมีด Putsch 1775/1F ทรงพัดตัว V ลึก ปลายกระดกโค้งขึ้น
     const shearSystem = new THREE.Group();
     shearSystem.position.y = -2.35;
     root.add(shearSystem);
@@ -1341,61 +1406,121 @@
     // Shared pivot post & bearing collar on the left (-X)
     const pivotHousing = new THREE.Group();
     pivotHousing.position.set(SHEAR_PIVOT_X, 0, 0);
-    const pivotShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.72, 24), mats.darkSteel);
-    const pivotCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.28, 24), mats.steel);
+    const pivotShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.82, 24), mats.darkSteel);
+    const pivotCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.30, 24), mats.steel);
     const pivotCap = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.08, 6), mats.bladeSteel);
-    pivotCap.position.y = 0.38;
+    pivotCap.position.y = 0.42;
     pivotHousing.add(pivotShaft, pivotCollar, pivotCap);
     shearSystem.add(pivotHousing);
 
+    // Build realistic Putsch 1775/1F flaring V-notch blade geometry with upturned guide tips
+    function createPutschBladeGeo(sideSign) {
+      // Blade base sits at z = 0 (mounting pad) and extends in -sideSign * Z toward gob centerline
+      const s = -sideSign; // direction toward Z = 0
+      const bShape = new THREE.Shape();
+      // Narrower rectangular base (width 0.44), flaring outward to wide wings (width 0.92), deep V-notch!
+      bShape.moveTo(-0.22, 0);
+      bShape.lineTo(0.22, 0);
+      bShape.lineTo(0.46, s * 0.88);
+      bShape.lineTo(0.42, s * 0.96);  // outer right wing tip
+      bShape.lineTo(0.03, s * 0.46);  // deep V-notch inner right edge
+      bShape.quadraticCurveTo(0, s * 0.41, -0.03, s * 0.46); // crisp rounded V-root
+      bShape.lineTo(-0.42, s * 0.96); // outer left wing tip
+      bShape.lineTo(-0.46, s * 0.88);
+      bShape.closePath();
+
+      const geo = new THREE.ExtrudeGeometry(bShape, {
+        depth: 0.032,
+        bevelEnabled: true,
+        bevelThickness: 0.008,
+        bevelSize: 0.008,
+        bevelSegments: 2,
+      });
+      geo.rotateX(Math.PI / 2);
+
+      // Gently curl the extreme wing tips upward (ปลายใบมีดกระดกโค้งขึ้นเหมือน Putsch 1775/1F จริง!)
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const z = pos.getZ(i);
+        const distTowardTip = Math.abs(z);
+        if (distTowardTip > 0.72) {
+          const u = (distTowardTip - 0.72) / 0.26;
+          pos.setY(i, pos.getY(i) + u * u * 0.075);
+        }
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    const putschBladeFrontGeo = createPutschBladeGeo(1);
+    const putschBladeBackGeo = createPutschBladeGeo(-1);
+    const hexBoltGeo = new THREE.CylinderGeometry(0.062, 0.062, 0.055, 6);
+    const sqBoltGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+
     function createScissorShearArm(sideSign) {
-      // Pivot origin is at (0, 0, 0) in local space -> placed at (SHEAR_PIVOT_X, 0, 0)
+      // Pivot origin is at (0, 0, 0) in local space -> placed at (SHEAR_PIVOT_X, y, 0)
       const arm = new THREE.Group();
       arm.position.set(SHEAR_PIVOT_X, sideSign > 0 ? 0.025 : -0.025, 0);
 
-      // Pivot knuckle hub around shared pin
-      const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 20), mats.steel);
+      // Pivot knuckle & U-fork drive tang on left (-X)
+      const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 20), mats.steel);
       arm.add(knuckle);
 
-      // Main scissor beam extending from pivot (x=0) past Front Gob (x = 3.45)
-      const armLen = 3.55;
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.13, 0.20), mats.steel);
-      beam.position.set(armLen * 0.5, 0, sideSign * 0.28);
-      arm.add(beam);
+      // Heavy cast-steel carrier bar (parallel to GOB_X) with recessed pocket
+      const carrierLen = 2.65;
+      const carrierZ = sideSign * 0.82;
+      const carrierX = 2.25; // centered across both gobs (local x = 1.83 and 2.87)
+      const carrier = new THREE.Mesh(new THREE.BoxGeometry(carrierLen, 0.22, 0.36), mats.steel);
+      carrier.position.set(carrierX, -0.06, carrierZ);
+      arm.add(carrier);
 
-      // Diagonal gusset / linkage strap near pivot
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.11, 0.14), mats.darkSteel);
-      strap.position.set(0.45, 0, sideSign * 0.14);
-      strap.rotation.y = sideSign * -0.26;
-      arm.add(strap);
+      // Recessed dark pocket in middle of carrier bar (like photo 6)
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.18), mats.darkSteel);
+      pocket.position.set(carrierX + 0.05, -0.06, carrierZ);
+      arm.add(pocket);
 
-      // Twin V-notch blades aligned with Rear Gob (idx 0) and Front Gob (idx 1)
+      // Arm link connecting pivot knuckle (x=0) to carrier bar (x=1.0)
+      const pivotLink = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.18, 0.26), mats.steel);
+      pivotLink.position.set(0.62, -0.05, sideSign * 0.42);
+      pivotLink.rotation.y = sideSign * -0.58;
+      arm.add(pivotLink);
+
+      // Twin heavy square-head clamping bolts on the front block (like photos 1, 4, 5, 6)
+      [-0.14, 0.14].forEach((bx) => {
+        const sb = new THREE.Mesh(sqBoltGeo, mats.darkSteel);
+        sb.position.set(carrierX + 1.02 + bx, -0.20, carrierZ);
+        arm.add(sb);
+      });
+
+      // Twin Putsch 1775/1F blades aligned with Rear Gob (idx 0) and Front Gob (idx 1)
       GOB_X.forEach((gx) => {
         const localX = gx - SHEAR_PIVOT_X; // Rear: 1.83, Front: 2.87
-        const holder = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.24), mats.darkSteel);
-        holder.position.set(localX, 0.01, sideSign * 0.32);
-        arm.add(holder);
 
-        // V-notch blade pointing inward toward Z = 0
-        const bShape = new THREE.Shape();
-        bShape.moveTo(-0.34, 0);
-        bShape.lineTo(0.34, 0);
-        bShape.lineTo(0.27, -sideSign * 0.44);
-        bShape.lineTo(0, -sideSign * 0.25);
-        bShape.lineTo(-0.27, -sideSign * 0.44);
-        bShape.closePath();
+        // Stepped mounting pad protruding from carrier bar toward gob
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.42), mats.darkSteel);
+        pad.position.set(localX, -0.04, sideSign * 0.56);
+        arm.add(pad);
 
-        const bGeo = new THREE.ExtrudeGeometry(bShape, { depth: 0.038, bevelEnabled: false });
-        bGeo.rotateX(Math.PI / 2);
-        const blade = new THREE.Mesh(bGeo, mats.bladeSteel);
-        blade.position.set(localX, 0.018, sideSign * 0.28);
+        // Putsch 1775/1F V-notch blade bolted on top of pad
+        const blade = new THREE.Mesh(
+          sideSign > 0 ? putschBladeFrontGeo : putschBladeBackGeo,
+          mats.bladeSteel
+        );
+        blade.position.set(localX, 0.025, sideSign * 0.72);
         arm.add(blade);
+
+        // 2 hex clamping bolts per blade (aligned along Z just like photo 2!)
+        [0.64, 0.46].forEach((bz) => {
+          const bolt = new THREE.Mesh(hexBoltGeo, mats.steel);
+          bolt.position.set(localX, 0.055, sideSign * bz);
+          arm.add(bolt);
+        });
       });
       return arm;
     }
 
-    const shearFront = createScissorShearArm(1);  // +Z side arm
-    const shearBack = createScissorShearArm(-1);  // -Z side arm
+    const shearFront = createScissorShearArm(1);  // +Z side (Upper blade)
+    const shearBack = createScissorShearArm(-1);  // -Z side (Lower blade)
     shearSystem.add(shearFront, shearBack);
 
     // --- H. MOLTEN GLASS POOL + LIVE EXTRUDING STREAMS + FALLING GOBS ---
@@ -2023,6 +2148,50 @@
       document.getElementById('valShearHeight').textContent = `${state.shearHeight} mm`;
       rebuildGobMeshes();
     });
+
+    function evaluateShearCutStatus() {
+      const badge = document.getElementById('shearCutStatus');
+      const banner = document.getElementById('cutFailBanner');
+      let failReason = null;
+      if (state.shearTensionMm > 0.6) {
+        failReason = `ตัดไม่ขาด! Tension ห่างเกินไป (${state.shearTensionMm.toFixed(1)} mm > 0.6 mm)`;
+      } else if (state.shearOverlapMm < 0.8) {
+        failReason = `ตัดไม่ขาด! Overlap น้อยเกินไป (${state.shearOverlapMm.toFixed(1)} mm < 0.8 mm)`;
+      } else if (state.shearOverlapMm > 6.5) {
+        failReason = `ตัดไม่ขาด! Overlap มากเกินไป (${state.shearOverlapMm.toFixed(1)} mm > 6.5 mm)`;
+      }
+
+      if (failReason) {
+        badge.textContent = `⚠ ${failReason}`;
+        badge.classList.add('fail');
+        banner.textContent = `⚠ ${failReason}`;
+        banner.style.display = 'block';
+        return false;
+      } else {
+        badge.textContent = `✓ ตัดขาดสมบูรณ์ (Tension ${state.shearTensionMm.toFixed(1)} mm • Overlap ${state.shearOverlapMm.toFixed(1)} mm)`;
+        badge.classList.remove('fail');
+        banner.style.display = 'none';
+        return true;
+      }
+    }
+
+    function setTension(val) {
+      state.shearTensionMm = THREE.MathUtils.clamp(Number(val) || 0, 0, 4);
+      document.getElementById('rngTension').value = state.shearTensionMm;
+      document.getElementById('numTension').value = state.shearTensionMm.toFixed(1);
+      evaluateShearCutStatus();
+    }
+    bindInput('rngTension', (el) => setTension(el.value));
+    bindInput('numTension', (el) => setTension(el.value));
+
+    function setOverlap(val) {
+      state.shearOverlapMm = THREE.MathUtils.clamp(Number(val) || 0, -4, 10);
+      document.getElementById('rngOverlap').value = state.shearOverlapMm;
+      document.getElementById('numOverlap').value = state.shearOverlapMm.toFixed(1);
+      evaluateShearCutStatus();
+    }
+    bindInput('rngOverlap', (el) => setOverlap(el.value));
+    bindInput('numOverlap', (el) => setOverlap(el.value));
     bindInput('rngTubeGap', (el) => {
       state.tubeGap = Number(el.value);
       document.getElementById('valTubeGap').textContent = `${state.tubeGap} mm`;
@@ -2170,16 +2339,22 @@
       clampBlocks[1].position.y = 4.65 + commonY + (state.p2Offset / 55);
       plungerArm.position.y = 4.45 + commonY;
 
-      // 3. Angular Scissor-Type Shear Blades height & pivoting cut motion
+      // 3. Angular Scissor-Type Shear Blades height, vertical Tension gap, & Overlap cut angle
       const shearY = -1.92 - (state.shearHeight / 45) * 0.75;
       shearSystem.position.y = shearY;
+
+      // Vertical gap (Tension) between upper (+Z) and lower (-Z) blades
+      const halfGapY = 0.02 + state.shearTensionMm * 0.055;
+      shearFront.position.y = halfGapY;
+      shearBack.position.y = -halfGapY;
 
       // Shortest angular distance to shear cut angle
       let angDiff = ((phaseDeg - state.shearAngleDeg + 540) % 360) - 180; // -180..180
       const cutWindow = 34; // degrees for scissor swing close & open
       const shearClose = Math.max(0, 1 - Math.abs(angDiff) / cutWindow);
-      // Smooth scissor open angle (0.26 rad open -> -0.035 rad slight blade overlap at cut)
-      const openAngle = THREE.MathUtils.lerp(0.26, -0.035, Math.pow(shearClose, 1.35));
+      // Overlap (Cut Position) controls closed angle: negative = stays open, positive = overlaps past center
+      const closedAngle = -state.shearOverlapMm * 0.015;
+      const openAngle = THREE.MathUtils.lerp(0.28, closedAngle, Math.pow(shearClose, 1.35));
       shearFront.rotation.y = -openAngle; // swings toward +Z when open
       shearBack.rotation.y = openAngle;   // swings toward -Z when open
 
@@ -2188,6 +2363,7 @@
       const showGlass = state.addGlass && state.parts.glassFlow !== 'off';
       glassLight.intensity = showGlass ? 1.15 + 0.18 * Math.sin(state.simTime * 6) : 0.15;
 
+      const cleanCut = (state.shearTensionMm <= 0.6) && (state.shearOverlapMm >= 0.8) && (state.shearOverlapMm <= 6.5);
       const gobCutAngles = [state.shearAngleDeg - 7, state.shearAngleDeg + 7];
       const metrics = computeGobMetrics();
       const targetLenU = THREE.MathUtils.clamp(metrics.length / 58, 1.0, 2.8);
@@ -2196,8 +2372,24 @@
       activeStreams.forEach((stream, idx) => {
         stream.visible = showGlass;
         if (!showGlass) return;
-        const cutPhase = ((phaseDeg - gobCutAngles[idx] + 360) % 360) / 360;
         const offsetBoost = 1 + ((idx === 0 ? state.p1Offset : state.p2Offset) / 80);
+
+        if (!cleanCut) {
+          // ตัดไม่ขาด! น้ำแก้วยืดยาวลงมาเป็นเส้นต่อเนื่องและแกว่งตอนใบมีดพาดผ่าน
+          const uncutLen = targetLenU * 2.35 * offsetBoost;
+          const smearWobble = shearClose * (idx === 0 ? 0.10 : -0.10);
+          stream.position.x = GOB_X[idx] + smearWobble;
+          stream.scale.set(
+            (targetRadU / 0.28) * 0.72,
+            uncutLen / 1.2,
+            (targetRadU / 0.28) * 0.72
+          );
+          stream.position.y = -1.85 - uncutLen * 0.48;
+          return;
+        }
+
+        stream.position.x = GOB_X[idx];
+        const cutPhase = ((phaseDeg - gobCutAngles[idx] + 360) % 360) / 360;
         const grow = Math.min(1, cutPhase * 1.08);
         const curLen = 0.25 + grow * targetLenU * offsetBoost;
         stream.scale.set(
@@ -2210,7 +2402,7 @@
       });
 
       fallingGobs.forEach((gob, idx) => {
-        if (!showGlass) { gob.visible = false; return; }
+        if (!showGlass || !cleanCut) { gob.visible = false; return; }
         const cutPhase = ((phaseDeg - gobCutAngles[idx] + 360) % 360) / 360;
         // Released right at cutPhase = 0 (Rear gob cuts & drops slightly ahead of Front gob!)
         const fallT = cutPhase * cycleSec;
@@ -2261,6 +2453,7 @@
     // Init
     applyPartStates();
     rebuildGobMeshes();
+    evaluateShearCutStatus();
     applyResponsiveLayout();
     document.getElementById('loading').style.display = 'none';
     animate();
