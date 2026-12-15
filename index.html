@@ -61,6 +61,19 @@
       transform: scale(0.97);
     }
 
+    .hud-panel.dragged {
+      position: fixed !important;
+      right: auto !important;
+      bottom: auto !important;
+      transition: opacity 0.2s ease;
+    }
+
+    .hud-panel.dragging {
+      border-color: var(--cyan);
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.35), 0 12px 30px rgba(0, 0, 0, 0.75);
+      cursor: grabbing !important;
+    }
+
     .panel-tag {
       position: absolute;
       top: -1px;
@@ -73,6 +86,15 @@
       background: rgba(8, 22, 38, 0.95);
       border: 1px solid var(--panel-border);
       border-radius: 5px 0 8px 0;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .panel-tag::before {
+      content: "⋮⋮ ";
+      opacity: 0.65;
+      letter-spacing: -1px;
+      margin-right: 2px;
     }
 
     .panel-title {
@@ -83,6 +105,8 @@
       color: #f8fafc;
       text-align: center;
       margin: 10px 0 6px;
+      cursor: grab;
+      touch-action: none;
     }
 
     /* Top Nav Bar */
@@ -694,6 +718,7 @@
     <button class="nav-pill active" data-toggle="gob">gob</button>
     <button class="nav-pill active" data-toggle="equipment">equipment</button>
     <button class="nav-pill" id="btnHideHud" title="ซ่อน/แสดงแผงควบคุม">ซ่อนเมนู</button>
+    <button class="nav-pill" id="btnResetHud" title="รีเซ็ตตำแหน่งเมนูกลับค่าเริ่มต้น">รีเซ็ตเมนู</button>
   </div>
 
   <!-- Right Column Panels -->
@@ -2040,6 +2065,8 @@
       document.getElementById('btnHideHud').classList.remove('active');
 
       if (mobile) {
+        // Clear any desktop-dragged fixed offsets so mobile bottom-sheet stays tidy
+        resetDraggedPanels();
         // Mobile: show only ONE panel at the bottom at a time
         const isBottomTab = ['plunger', 'shear', 'tube'].includes(mobileActivePanel);
         bottomPanel.classList.toggle('hidden', !isBottomTab);
@@ -2122,6 +2149,88 @@
         mobileActivePanel = 'gob';
       }
       applyResponsiveLayout();
+    });
+
+    // =========================================================================
+    // 9B. DRAGGABLE HUD PANELS (ลากขยับตำแหน่งเมนูได้ทุกกล่อง + ปุ่มรีเซ็ต)
+    // =========================================================================
+    let topPanelZ = 30;
+    const draggablePanels = [
+      document.getElementById('panel-equipment'),
+      document.getElementById('panel-gob'),
+      document.getElementById('panel-control'),
+      document.getElementById('panel-bottom'),
+    ];
+
+    function resetDraggedPanels() {
+      draggablePanels.forEach((p) => {
+        if (!p) return;
+        p.classList.remove('dragged', 'dragging');
+        p.style.left = '';
+        p.style.top = '';
+        p.style.width = '';
+        p.style.zIndex = '';
+      });
+    }
+
+    document.getElementById('btnResetHud').addEventListener('click', () => {
+      resetDraggedPanels();
+    });
+
+    draggablePanels.forEach((panel) => {
+      if (!panel) return;
+      let dragState = null;
+
+      panel.addEventListener('pointerdown', (e) => {
+        // Ignore clicks on interactive controls inside the panel
+        if (e.target.closest('input, select, button, label, canvas, .equip-row')) return;
+        // On mobile portrait, only allow dragging via the .panel-tag / .panel-title handle
+        if (isMobileViewport() && !e.target.closest('.panel-tag, .panel-title')) return;
+
+        const rect = panel.getBoundingClientRect();
+        // Promote panel to fixed floating coordinates on first drag
+        if (!panel.classList.contains('dragged')) {
+          panel.classList.add('dragged');
+          panel.style.left = `${rect.left}px`;
+          panel.style.top = `${rect.top}px`;
+          panel.style.width = `${rect.width}px`;
+        }
+
+        panel.style.zIndex = String(++topPanelZ);
+        panel.classList.add('dragging');
+        panel.setPointerCapture(e.pointerId);
+
+        dragState = {
+          pointerId: e.pointerId,
+          offsetX: e.clientX - rect.left,
+          offsetY: e.clientY - rect.top,
+          width: rect.width,
+          height: rect.height,
+        };
+        e.preventDefault();
+      });
+
+      panel.addEventListener('pointermove', (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const margin = 6;
+        const maxLeft = Math.max(margin, window.innerWidth - dragState.width - margin);
+        const maxTop = Math.max(margin, window.innerHeight - Math.min(dragState.height, 80) - margin);
+        const newLeft = THREE.MathUtils.clamp(e.clientX - dragState.offsetX, margin, maxLeft);
+        const newTop = THREE.MathUtils.clamp(e.clientY - dragState.offsetY, margin, maxTop);
+        panel.style.left = `${newLeft}px`;
+        panel.style.top = `${newTop}px`;
+      });
+
+      const endDrag = (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        panel.classList.remove('dragging');
+        if (panel.hasPointerCapture(e.pointerId)) {
+          panel.releasePointerCapture(e.pointerId);
+        }
+        dragState = null;
+      };
+      panel.addEventListener('pointerup', endDrag);
+      panel.addEventListener('pointercancel', endDrag);
     });
 
     // Start/Stop button
