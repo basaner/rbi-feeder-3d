@@ -544,6 +544,10 @@
       grid-template-columns: 1.15fr 1.15fr 0.95fr;
     }
 
+    #tab-shear .dial-box {
+      padding-top: 12px;
+    }
+
     /* Footer watermark */
     .watermark {
       position: fixed;
@@ -892,8 +896,8 @@
       </div>
       <div class="sliders-box">
         <div class="slider-row">
-          <span class="lbl">Cut Angle</span>
-          <input id="rngShearAngle" type="range" min="120" max="240" step="1" value="180" />
+          <span class="lbl" title="องศาการตัด Shear (ปรับได้ครบ 0–360°)">Cut Angle</span>
+          <input id="rngShearAngle" type="range" min="0" max="360" step="1" value="180" />
           <span class="val" id="valShearAngle">180°</span>
         </div>
         <div class="slider-row">
